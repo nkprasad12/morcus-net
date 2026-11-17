@@ -1,4 +1,3 @@
-import { createHash, createHmac } from "node:crypto";
 import {
   constants as fsConstants,
   createReadStream,
@@ -11,16 +10,28 @@ import {
   mkdir,
   open,
   readdir,
-  readFile,
-  realpath,
   rename,
   stat,
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import {
+  assertOnPersistentMount,
+  findMountForPath,
+  signS3Request,
+  type MountEntry,
+  type SignedS3Request,
+} from "@/common/s3";
+
+export {
+  findMountForPath,
+  signS3Request,
+  type MountEntry,
+  type SignedS3Request,
+};
 
 export const DEFAULT_S3_BUCKET = "morcus-telemetry";
 /**
@@ -108,117 +119,6 @@ export interface S3SinkConfig {
    * quietly send archives to a fresh bucket.
    */
   readonly autoCreateBucket?: boolean;
-}
-
-function sha256Hex(data: Buffer | string): string {
-  return createHash("sha256").update(data).digest("hex");
-}
-
-function hmacSha256(key: Buffer | string, data: string): Buffer {
-  return createHmac("sha256", key).update(data, "utf8").digest();
-}
-
-function formatAmzDate(date: Date): { amzDate: string; dateStamp: string } {
-  const iso = date.toISOString().replace(/[:-]|\.\d{3}/g, "");
-  return {
-    amzDate: iso,
-    dateStamp: iso.slice(0, 8),
-  };
-}
-
-function encodeUriPath(path: string): string {
-  return path
-    .split("/")
-    .map((segment) =>
-      encodeURIComponent(segment).replace(
-        /[!'()*]/g,
-        (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
-      )
-    )
-    .join("/");
-}
-
-export interface SignedS3Request {
-  readonly url: string;
-  readonly headers: Record<string, string>;
-}
-
-/**
- * Generates AWS Signature Version 4 headers for an S3 / Cloudflare R2 HTTP
- * request using Node's built-in `crypto` module.
- */
-export function signS3Request(params: {
-  method: "HEAD" | "PUT";
-  endpoint: string;
-  path: string;
-  accessKeyId: string;
-  secretAccessKey: string;
-  region?: string;
-  body?: Buffer;
-  extraHeaders?: Readonly<Record<string, string>>;
-  now?: Date;
-}): SignedS3Request {
-  const region = params.region ?? "auto";
-  const now = params.now ?? new Date();
-  const { amzDate, dateStamp } = formatAmzDate(now);
-  const payloadHash = sha256Hex(params.body ?? "");
-
-  const baseUrl = new URL(params.endpoint);
-  const canonicalUri = encodeUriPath(
-    params.path.startsWith("/") ? params.path : `/${params.path}`
-  );
-  const requestUrl = `${baseUrl.origin}${canonicalUri}`;
-
-  const rawHeaders: Record<string, string> = {
-    host: baseUrl.host,
-    "x-amz-content-sha256": payloadHash,
-    "x-amz-date": amzDate,
-  };
-  if (params.extraHeaders) {
-    for (const [k, v] of Object.entries(params.extraHeaders)) {
-      rawHeaders[k.toLowerCase()] = v.trim();
-    }
-  }
-
-  const sortedHeaderKeys = Object.keys(rawHeaders).sort();
-  const canonicalHeaders = sortedHeaderKeys
-    .map((k) => `${k}:${rawHeaders[k]}\n`)
-    .join("");
-  const signedHeaders = sortedHeaderKeys.join(";");
-
-  const canonicalRequest = [
-    params.method,
-    canonicalUri,
-    "", // query string
-    canonicalHeaders,
-    signedHeaders,
-    payloadHash,
-  ].join("\n");
-
-  const credentialScope = `${dateStamp}/${region}/s3/aws4_request`;
-  const stringToSign = [
-    "AWS4-HMAC-SHA256",
-    amzDate,
-    credentialScope,
-    sha256Hex(canonicalRequest),
-  ].join("\n");
-
-  const kDate = hmacSha256(`AWS4${params.secretAccessKey}`, dateStamp);
-  const kRegion = hmacSha256(kDate, region);
-  const kService = hmacSha256(kRegion, "s3");
-  const kSigning = hmacSha256(kService, "aws4_request");
-  const signature = createHmac("sha256", kSigning)
-    .update(stringToSign, "utf8")
-    .digest("hex");
-
-  const headers: Record<string, string> = {
-    ...rawHeaders,
-    Authorization: `AWS4-HMAC-SHA256 Credential=${params.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
-  };
-  // `fetch` sets the `Host` header automatically from the URL.
-  delete headers.host;
-
-  return { url: requestUrl, headers };
 }
 
 /**
@@ -412,72 +312,8 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/**
- * Filesystem types that live in RAM, so archives on them are lost on reboot
- * even when bind-mounted from the host (e.g. a tmpfs `/tmp`).
- */
-const RAM_FS_TYPES = new Set(["tmpfs", "ramfs"]);
 /** `<namespace>/<collection>/<year>/` */
 const ARCHIVE_DIR_DEPTH = 3;
-
-export interface MountEntry {
-  readonly mountPoint: string;
-  readonly fsType: string;
-}
-
-function unescapeMountPath(raw: string): string {
-  return raw.replace(/\\([0-7]{3})/g, (_, oct: string) =>
-    String.fromCharCode(parseInt(oct, 8))
-  );
-}
-
-/**
- * Parses `/proc/self/mountinfo` and returns the mount that `path` lives on
- * (the longest mount point that is a path-prefix of `path`), or `null`.
- */
-export function findMountForPath(
-  mountInfo: string,
-  path: string
-): MountEntry | null {
-  let best: MountEntry | null = null;
-  for (const line of mountInfo.split("\n")) {
-    const fields = line.trim().split(" ");
-    const sepIdx = fields.indexOf("-");
-    if (fields.length < 5 || sepIdx === -1 || sepIdx + 1 >= fields.length) {
-      continue;
-    }
-    const mountPoint = unescapeMountPath(fields[4]);
-    const fsType = fields[sepIdx + 1];
-    const prefix = mountPoint.endsWith("/") ? mountPoint : `${mountPoint}/`;
-    const contains = path === mountPoint || path.startsWith(prefix);
-    if (!contains) {
-      continue;
-    }
-    // Later entries with the same mount point shadow earlier ones.
-    if (best === null || mountPoint.length >= best.mountPoint.length) {
-      best = { mountPoint, fsType };
-    }
-  }
-  return best;
-}
-
-async function nearestExistingRealPath(path: string): Promise<string> {
-  let current = path;
-  const missing: string[] = [];
-  for (;;) {
-    try {
-      const real = await realpath(current);
-      return missing.length === 0 ? real : join(real, ...missing.reverse());
-    } catch (err) {
-      const parent = dirname(current);
-      if (errorCode(err) !== "ENOENT" || parent === current) {
-        throw err;
-      }
-      missing.push(basename(current));
-      current = parent;
-    }
-  }
-}
 
 async function fsyncDir(dirPath: string): Promise<void> {
   const handle = await open(dirPath, "r");
@@ -589,30 +425,11 @@ export class LocalFileBackupSink implements BackupSink {
   }
 
   private async assertOnPersistentMount(): Promise<void> {
-    const realDir = await nearestExistingRealPath(this.baseDir);
-    const mountInfo = await readFile(this.mountInfoPath, "utf8");
-    const mount = findMountForPath(mountInfo, realDir);
-    // The container's own root filesystem (mounted at `/`) is discarded when
-    // the container is recreated. Other mounts are bind mounts or volumes;
-    // their reported type is the source filesystem's, so an `overlay` there
-    // (e.g. Docker-in-Docker) is as persistent as its host, but RAM-backed
-    // filesystems never survive a reboot.
-    if (
-      mount === null ||
-      mount.mountPoint === "/" ||
-      RAM_FS_TYPES.has(mount.fsType)
-    ) {
-      throw new Error(
-        `PRUNE_BACKUP_URI points at ${this.baseDir}, which is not on a persistent mounted volume ` +
-          `(found ${
-            mount === null
-              ? "no mount"
-              : `${mount.fsType} at ${mount.mountPoint}`
-          }). ` +
-          `Archives written there would be lost when the container is recreated. ` +
-          `Use a path under a mounted volume, e.g. /morcus/logs/archives.`
-      );
-    }
+    await assertOnPersistentMount(this.baseDir, {
+      mountInfoPath: this.mountInfoPath,
+      errorMessagePrefix: `PRUNE_BACKUP_URI points at ${this.baseDir}, which`,
+      examplePath: "/morcus/logs/archives",
+    });
   }
 
   /**

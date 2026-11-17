@@ -29,7 +29,7 @@ export const EXPECTED_IMAGES: Readonly<Record<HelperImageName, ExpectedImage>> =
     },
     "morcus-pruner": {
       files: ["Dockerfile", "pruner.js"],
-      tag: "tree-f754f6ddee452df0b5dd3c39df8f95af8affab44",
+      tag: "tree-8b13a9a6f542d4373685314461045e159a477b19",
     },
     "morcus-watchtower": {
       files: ["Dockerfile"],
