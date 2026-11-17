@@ -54,13 +54,18 @@ services:
       DB_SOURCE: "dev-${DB_TAG}"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
       MONGODB_URI: "${MONGODB_URI}"
+      TELEMETRY_STORAGE_URI: "${TELEMETRY_STORAGE_URI:-}"
+      TELEMETRY_SPOOL_MAX_MB: "${TELEMETRY_SPOOL_MAX_MB:-1024}"
       PWA_SHORT_NAME_SUFFIX: " D"
       LATINCY_SERVER_ADDRESS: "http://latincy:8000"
       MACRONIZER_ENGINE: latincy
+    volumes:
+      - "${LOGS_DIR:?err}:/morcus/logs:rw"
     labels: ["com.centurylinklabs.watchtower.enable=true"]
     restart: unless-stopped
     # Reaps zombies and forwards SIGTERM / SIGINT to node for graceful shutdown.
     init: true
+    stop_grace_period: 30s
     logging:
       driver: "json-file"
       options:
@@ -74,12 +79,17 @@ services:
       DB_SOURCE: "${DB_TAG:-prod}"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
       MONGODB_URI: "${MONGODB_URI}"
+      TELEMETRY_STORAGE_URI: "${TELEMETRY_STORAGE_URI:-}"
+      TELEMETRY_SPOOL_MAX_MB: "${TELEMETRY_SPOOL_MAX_MB:-1024}"
       LATINCY_SERVER_ADDRESS: "http://latincy:8000"
       MACRONIZER_ENGINE: latincy
+    volumes:
+      - "${LOGS_DIR:?err}:/morcus/logs:rw"
     labels: ["com.centurylinklabs.watchtower.enable=true"]
     restart: unless-stopped
     # Reaps zombies and forwards SIGTERM / SIGINT to node for graceful shutdown.
     init: true
+    stop_grace_period: 30s
     logging:
       driver: "json-file"
       options:

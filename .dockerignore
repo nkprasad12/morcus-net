@@ -9,6 +9,7 @@ build-tmp
 morpheus
 src/libs
 .env
+.env.telemetry
 venv
 **/__pycache__
 target

@@ -114,3 +114,38 @@ docker compose up -d
   ```bash
   docker compose run --rm pruner --once
   ```
+
+---
+
+# Telemetry v2 (Object Storage Spool) — Release N Rollout
+
+When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) writes `ApiCalls` and `ServerHealth` JSONL segments to `/morcus/logs/telemetry-spool/<DB_SOURCE>/` (`$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` on the host) and uploads gzipped segments hourly to S3/R2 (in parallel with `MONGODB_URI` while migrating). If `TELEMETRY_STORAGE_URI` is unset or `CONSOLE_TELEMETRY=yes`, the S3 sink is disabled.
+
+## Enabling on an existing VM (Release N)
+
+Because deployments manage their own `docker-compose.yaml` and `.env`, apply these manual steps once on the VM:
+
+1. Create the spool directory owned by UID 1000 (or re-run `./vm_setup.sh`):
+
+   ```bash
+   sudo install -d -o 1000 -g 1000 "$LOGS_DIR/telemetry-spool"
+   ```
+
+2. Copy the updated `src/devops/docker-compose.yaml` to the VM (adds the `${LOGS_DIR}:/morcus/logs:rw` mount, `TELEMETRY_STORAGE_URI`, `TELEMETRY_SPOOL_MAX_MB`, and `stop_grace_period: 30s` to `prod` and `dev`).
+3. Set `TELEMETRY_STORAGE_URI` in `.env` (format: `https://<access_key_id>:<secret_access_key>@<account_id>.r2.cloudflarestorage.com/<bucket>[?region=auto]`, with special characters in credentials percent-encoded).
+4. Recreate the containers:
+
+   ```bash
+   docker compose up -d
+   ```
+
+## Draining before deleting or replacing a VM
+
+To flush all pending spool segments across every source before tearing down a VM:
+
+```bash
+docker compose stop prod dev
+docker compose run --rm prod node build/telemetry_drain.js
+```
+
+`telemetry_drain.js` exits non-zero if any segment or quarantined file remains un-uploaded. Pass `--force` only after confirming `prod` and `dev` are stopped if you need to force-close an `open--*` segment with a fresh lease.

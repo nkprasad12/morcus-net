@@ -34,6 +34,10 @@ echo "Creating the telemetry archive directory $ARCHIVES_DIR (owned by UID 1000;
 sudo install -d -o 1000 -g 1000 "$ARCHIVES_DIR"
 echo -e "\n==> Telemetry archives (gzipped JSONL, a few MB per week) will be written to:\n    $ARCHIVES_DIR\n    This is the ONLY copy once the week is deleted from MongoDB. Set PRUNE_BACKUP_URI\n    in .env to use S3/R2 instead (see src/devops/.env.template).\n"
 
+SPOOL_DIR="$LOGS_DIR/telemetry-spool"
+echo "Creating the telemetry spool directory $SPOOL_DIR (owned by UID 1000; may ask for sudo)."
+sudo install -d -o 1000 -g 1000 "$SPOOL_DIR"
+
 docker compose up -d
 echo -e "\nStarted services successfully with 'docker compose up -d'
 Use 'docker compose logs' to view logs, or 'docker compose down' to stop.\n"

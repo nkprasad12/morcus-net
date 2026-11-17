@@ -5,17 +5,19 @@ import { BundleOptions } from "@/bundler/utils";
 import { printStatsPlugin, typeCheckPlugin } from "@/bundler/esbuild_plugins";
 import { runBundler } from "@/bundler/run_esbuild";
 
-const OUT_FILE = "build/server.js";
-const ENTRY_POINT = "src/start_server.ts";
+const OUT_DIR = "build";
 
 const envOptions = BundleOptions.get();
 
 const options: esbuild.BuildOptions = {
-  entryPoints: [ENTRY_POINT],
+  entryPoints: {
+    server: "src/start_server.ts",
+    telemetry_drain: "src/web/telemetry/telemetry_drain.ts",
+  },
   bundle: true,
   platform: "node",
   external: ["bun:sqlite"],
-  outfile: OUT_FILE,
+  outdir: OUT_DIR,
   define: {
     "process.env.MAIN": '"start"',
   },

@@ -6,7 +6,12 @@ import http from "http";
 import { setupServer, WebServerParams } from "@/web/web_server";
 import { envVar } from "@/common/env_vars";
 import { LewisAndShort } from "@/common/lewis_and_short/ls_dict";
-import { MongoLogger } from "@/web/telemetry/mongo_logger";
+import {
+  createGracefulShutdown,
+  createServerTelemetryLogger,
+  flushAndTeardownTelemetry,
+  logTelemetryError,
+} from "@/web/telemetry/server_telemetry";
 import { TelemetryLogger } from "@/web/telemetry/telemetry";
 import { SmithAndHall } from "@/common/smith_and_hall/sh_dict";
 import { FusedDictionary } from "@/common/dictionaries/fused_dictionary";
@@ -60,11 +65,6 @@ function log(message: string) {
 
 function logMemoryUsage(telemetry: TelemetryLogger): Promise<void> {
   return telemetry.logServerHealth(getFormattedMemoryUsage());
-}
-
-/** Telemetry is best-effort: a failed write is logged, never fatal. */
-function logTelemetryError(err: unknown): void {
-  console.error("[start_server] Telemetry error:", err);
 }
 
 function startMorcusServer(): Promise<http.Server> {
@@ -131,27 +131,17 @@ function startMorcusServer(): Promise<http.Server> {
     warmup.add(() => warmLookupPages(envVar(pathVar)), `${name} lookup pages`);
   }
 
-  const consoleTelemetry = process.env.CONSOLE_TELEMETRY === "yes";
-  const mongodbUri = process.env.MONGODB_URI;
-  const mongodbUriEmpty = mongodbUri === undefined || mongodbUri.length === 0;
-  if (mongodbUriEmpty && consoleTelemetry) {
-    log("No `MONGODB_URI` environment variable set. Logging to console.");
-  } else if (mongodbUriEmpty) {
-    log("No `MONGODB_URI` environment variable set. Telemetry disabled.");
-  } else if (consoleTelemetry) {
-    log("`MONGODB_URI` set but logging to console due to `CONSOLE_TELEMETRY`.");
-  }
-  const telemetry: Promise<TelemetryLogger> =
-    !mongodbUriEmpty && !consoleTelemetry
-      ? MongoLogger.create(mongodbUri, envVar("DB_SOURCE")).catch(
-          (err: unknown) => {
-            logTelemetryError(err);
-            return TelemetryLogger.NoOp;
-          }
-        )
-      : consoleTelemetry
-      ? Promise.resolve(TelemetryLogger.ConsoleLogger)
-      : Promise.resolve(TelemetryLogger.NoOp);
+  const telemetry: Promise<TelemetryLogger> = createServerTelemetryLogger({
+    source: envVar("DB_SOURCE"),
+    consoleTelemetry: process.env.CONSOLE_TELEMETRY === "yes",
+    mongodbUri: process.env.MONGODB_URI,
+    storageUri: process.env.TELEMETRY_STORAGE_URI,
+    spoolMaxMbRaw: process.env.TELEMETRY_SPOOL_MAX_MB,
+    log,
+  }).catch((err: unknown) => {
+    logTelemetryError(err);
+    return TelemetryLogger.NoOp;
+  });
   if (!process.env.GITHUB_TOKEN) {
     log(
       "No `GITHUB_TOKEN` environment variable set. Logging issues to console."
@@ -187,12 +177,16 @@ function startMorcusServer(): Promise<http.Server> {
       const memoryLogId = setInterval(() => {
         telemetry.then(logMemoryUsage).catch(logTelemetryError);
       }, 1000 * 60 * randInRange(14.75, 15.25));
+      let teardownStarted = false;
       server.on("close", () => {
         log("Cleaning up resources.");
         warmup.stop();
         latestPost?.stop();
         clearInterval(memoryLogId);
-        telemetry.then((t) => t.teardown()).catch(logTelemetryError);
+        if (!teardownStarted) {
+          teardownStarted = true;
+          void flushAndTeardownTelemetry(telemetry).catch(logTelemetryError);
+        }
       });
       resolve(server);
       const address = server.address();
@@ -210,20 +204,7 @@ if (process.env.MAIN === "start") {
   // A startup failure should crash the process.
   void startMorcusServer().then((server) => {
     log("Server started! Press Ctrl+C to exit.");
-    const cleanup = (signal: string) => {
-      log(`${signal} received, closing server.`);
-      const forceCloseId = setTimeout(() => {
-        server.getConnections((_, numConnections) => {
-          log(`${numConnections} open connection(s) after 500 ms.`);
-          if (numConnections > 0) {
-            log("Forcibly closing open connections in 1500 ms.");
-            setTimeout(() => server.closeAllConnections(), 1500);
-          }
-        });
-      }, 500);
-      // If the server is closed, clear any forceClose logic.
-      server.close(() => clearTimeout(forceCloseId));
-    };
+    const cleanup = createGracefulShutdown(server, log);
     process.on("SIGTERM", () => cleanup("SIGTERM"));
     process.on("SIGINT", () => cleanup("SIGINT"));
   });
