@@ -321,6 +321,48 @@ class TelemetryViewsSmoke(unittest.TestCase):
             finally:
                 con2.close()
 
+    def test_legacy_shaped_rows_coercion(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            raw_file = (
+                root
+                / "raw"
+                / "source=prod"
+                / "ApiCalls"
+                / "dt=2026-11-15"
+                / "b.jsonl.gz"
+            )
+            raw_file.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(raw_file, "wt", encoding="utf-8") as fh:
+                fh.write(
+                    json.dumps(
+                        {
+                            "timestamp": 1794744000000,
+                            "source": "prod",
+                            "name": "/dicts",
+                            "status": "200",
+                            "latencyMs": "12.5",
+                            "legacyUnknown": {"nested": True},
+                        }
+                    )
+                    + "\n"
+                )
+            parquet_dir = root / "parquet"
+            empty_dir = root / "empty"
+            telemetry_duckdb.rebuild_partition(
+                "ApiCalls",
+                [str(raw_file)],
+                parquet_dir / "source=prod/ApiCalls/dt=2026-11-15/data.parquet",
+            )
+            con = telemetry_duckdb.connect_with_views(parquet_dir, empty_dir=empty_dir)
+            try:
+                rows = con.execute(
+                    "SELECT name, status, typeof(status), latencyMs, extras FROM api_calls"
+                ).fetchall()
+                self.assertEqual(rows, [("/dicts", 200, "INTEGER", 12.5, None)])
+            finally:
+                con.close()
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(TelemetryViewsSmoke)

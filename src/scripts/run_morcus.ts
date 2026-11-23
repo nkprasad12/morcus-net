@@ -551,11 +551,15 @@ function parseArguments() {
   });
 
   const telemetry = subparsers.add_parser(TELEMETRY, {
-    help: "Local Telemetry v2 cache and DuckDB query tools (.env.telemetry).",
+    help: "Local Telemetry v2 cache, DuckDB query, and backfill tools (.env.telemetry).",
   });
   telemetry.add_argument("action", {
-    help: "'sync': mirror R2 and rebuild changed Parquet partitions. 'query': run DuckDB SQL against views. 'sources': list sources and warn on stale ServerHealth.",
-    choices: ["sync", "query", "sources"],
+    help:
+      "'sync': mirror R2 and rebuild changed Parquet partitions. " +
+      "'query': run DuckDB SQL against views. " +
+      "'sources': list sources and warn on stale ServerHealth. " +
+      "'backfill': rewrite legacy archives/Mongo telemetry into raw/.",
+    choices: ["sync", "query", "sources", "backfill"],
   });
   telemetry.add_argument("sql", {
     help: "With query: optional SQL statement (omit for interactive prompt).",
@@ -565,6 +569,28 @@ function parseArguments() {
   telemetry.add_argument("--source", {
     help: "With sync: limit to one DB_SOURCE.",
     default: "",
+  });
+  telemetry.add_argument("--archives", {
+    help: "With backfill: path to copied local archives directory.",
+    default: "",
+  });
+  telemetry.add_argument("--mongo", {
+    help: "With backfill: MongoDB URI to export pre-cutoff telemetry from.",
+    default: "",
+  });
+  telemetry.add_argument("--storage-uri", {
+    help: "With backfill: overrides TELEMETRY_WRITE_URI from .env.telemetry.",
+    default: "",
+  });
+  telemetry.add_argument("--dry-run", {
+    help: "With backfill: report partitions without uploading.",
+    action: "store_true",
+  });
+  telemetry.add_argument("--force", {
+    help:
+      "With backfill: upload even if a different backfill-* object already exists in a partition " +
+      "(writes a second backfill-* object alongside it, which duplicates rows in that partition).",
+    action: "store_true",
   });
 
   for (const subcommand of [
@@ -1347,5 +1373,10 @@ async function runTelemetryCommand(args: any): Promise<boolean> {
     action: args.action,
     source: args.source || undefined,
     sql: args.sql || undefined,
+    archives: args.archives || undefined,
+    mongo: args.mongo || undefined,
+    storageUri: args.storage_uri || undefined,
+    dryRun: Boolean(args.dry_run),
+    force: Boolean(args.force),
   });
 }
