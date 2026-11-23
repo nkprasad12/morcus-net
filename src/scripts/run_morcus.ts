@@ -35,6 +35,7 @@ const INVENTORY = "inventory";
 const TEST = "test";
 const UPSTREAM = "upstream";
 const LIBRARY = "library";
+const TELEMETRY = "telemetry";
 
 const cleanupOperations: (() => unknown)[] = [];
 
@@ -76,6 +77,10 @@ if (args.command === WEB_SERVER) {
   });
 } else if (args.command === LIBRARY) {
   void runLibraryCli(args).then((ok) => {
+    if (!ok) process.exit(1);
+  });
+} else if (args.command === TELEMETRY) {
+  void runTelemetryCommand(args).then((ok) => {
     if (!ok) process.exit(1);
   });
 }
@@ -545,6 +550,23 @@ function parseArguments() {
     });
   });
 
+  const telemetry = subparsers.add_parser(TELEMETRY, {
+    help: "Local Telemetry v2 cache and DuckDB query tools (.env.telemetry).",
+  });
+  telemetry.add_argument("action", {
+    help: "'sync': mirror R2 and rebuild changed Parquet partitions. 'query': run DuckDB SQL against views. 'sources': list sources and warn on stale ServerHealth.",
+    choices: ["sync", "query", "sources"],
+  });
+  telemetry.add_argument("sql", {
+    help: "With query: optional SQL statement (omit for interactive prompt).",
+    nargs: "?",
+    default: "",
+  });
+  telemetry.add_argument("--source", {
+    help: "With sync: limit to one DB_SOURCE.",
+    default: "",
+  });
+
   for (const subcommand of [
     editor,
     worker,
@@ -558,6 +580,7 @@ function parseArguments() {
     inventory,
     test,
     upstream,
+    telemetry,
   ]) {
     subcommand.add_argument("--bun", {
       help: "Runs supported commands with bun.",
@@ -1315,5 +1338,14 @@ function runUpstream(args: any): Promise<boolean> {
     yes: Boolean(args.yes),
     dryRun: Boolean(args.dry_run),
     all: Boolean(args.all),
+  });
+}
+
+async function runTelemetryCommand(args: any): Promise<boolean> {
+  const { runTelemetryCli } = await import("@/scripts/telemetry/telemetry_cli");
+  return runTelemetryCli({
+    action: args.action,
+    source: args.source || undefined,
+    sql: args.sql || undefined,
   });
 }

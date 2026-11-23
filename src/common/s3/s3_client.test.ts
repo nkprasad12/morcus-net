@@ -235,7 +235,9 @@ describe("common s3", () => {
               (o) =>
                 `<Contents><Key>${escapeXml(o.key)}</Key><Size>${
                   o.size
-                }</Size><LastModified>2026-11-17T00:00:00.000Z</LastModified></Contents>`
+                }</Size><ETag>&quot;etag-${
+                  o.size
+                }&quot;</ETag><LastModified>2026-11-17T00:00:00.000Z</LastModified></Contents>`
             )
             .join("");
           const xml =

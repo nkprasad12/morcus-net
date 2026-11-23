@@ -1,0 +1,560 @@
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { S3Client, sanitizeUriCredentials } from "@/common/s3";
+import { loadTelemetryUriVar } from "@/scripts/telemetry/env";
+import {
+  cachePaths,
+  checkSourceStaleness,
+  DEFAULT_TELEMETRY_CACHE_DIR,
+  diffMirrorObjects,
+  diffParquetPartitions,
+  parseRawObjectKey,
+  partitionKey,
+  partitionManifestFilename,
+  rawRelPathForKey,
+  type MirrorManifest,
+  type PartitionManifest,
+} from "@/scripts/telemetry/manifest";
+import { ensureTelemetryPythonEnv } from "@/scripts/telemetry/python_env";
+
+const TELEMETRY_DUCKDB_SCRIPT = resolve(
+  __dirname,
+  "../../devops/telemetry/telemetry_duckdb.py"
+);
+
+export interface SourceHealthSummary {
+  readonly source: string;
+  readonly newestHealthMs: number | null;
+  readonly healthRows: number;
+  readonly newestApiMs: number | null;
+  readonly apiRows: number;
+}
+
+export interface TelemetryCliDeps {
+  readonly cacheDir?: string;
+  readonly envTelemetryPath?: string;
+  readonly s3Client?: S3Client;
+  readonly now?: () => number;
+  readonly ensurePython?: (venvDir: string) => string;
+  readonly runPython?: (
+    pythonBin: string,
+    args: readonly string[],
+    interactive?: boolean
+  ) => { status: number; stdout: string };
+}
+
+function errorCode(err: unknown): string | undefined {
+  return typeof err === "object" && err !== null && "code" in err
+    ? String(err.code)
+    : undefined;
+}
+
+async function writeJsonAtomic(path: string, data: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const tmpPath = `${path}.tmp-${process.pid}`;
+  await writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  await rename(tmpPath, path);
+}
+
+async function readJsonOrNull(path: string): Promise<unknown> {
+  try {
+    const raw = await readFile(path, "utf8");
+    return JSON.parse(raw);
+  } catch (err) {
+    if (errorCode(err) === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseMirrorManifest(value: unknown): MirrorManifest | null {
+  if (!isRecord(value) || !isRecord(value.objects)) {
+    return null;
+  }
+  const objects: MirrorManifest["objects"] = {};
+  for (const [k, v] of Object.entries(value.objects)) {
+    if (!isRecord(v) || typeof v.size !== "number") continue;
+    objects[k] = {
+      size: v.size,
+      ...(typeof v.etag === "string" ? { etag: v.etag } : {}),
+      ...(typeof v.lastModified === "string"
+        ? { lastModified: v.lastModified }
+        : {}),
+    };
+  }
+  return { objects };
+}
+
+function parsePartitionManifest(value: unknown): PartitionManifest | null {
+  if (
+    !isRecord(value) ||
+    typeof value.source !== "string" ||
+    typeof value.collection !== "string" ||
+    typeof value.dt !== "string" ||
+    !isRecord(value.files)
+  ) {
+    return null;
+  }
+  const files: PartitionManifest["files"] = {};
+  for (const [k, v] of Object.entries(value.files)) {
+    if (!isRecord(v) || typeof v.size !== "number") continue;
+    files[k] = {
+      size: v.size,
+      ...(typeof v.etag === "string" ? { etag: v.etag } : {}),
+    };
+  }
+  return {
+    source: value.source,
+    collection: value.collection,
+    dt: value.dt,
+    files,
+  };
+}
+
+function parseSourceSummaries(rawJson: string): SourceHealthSummary[] {
+  if (!rawJson.trim()) return [];
+  const parsed: unknown = JSON.parse(rawJson);
+  if (!Array.isArray(parsed)) return [];
+  const out: SourceHealthSummary[] = [];
+  for (const item of parsed) {
+    if (!isRecord(item) || typeof item.source !== "string") continue;
+    out.push({
+      source: item.source,
+      newestHealthMs:
+        typeof item.newestHealthMs === "number" ? item.newestHealthMs : null,
+      healthRows: typeof item.healthRows === "number" ? item.healthRows : 0,
+      newestApiMs:
+        typeof item.newestApiMs === "number" ? item.newestApiMs : null,
+      apiRows: typeof item.apiRows === "number" ? item.apiRows : 0,
+    });
+  }
+  return out;
+}
+
+async function collectLocalRawSizes(
+  rawDir: string
+): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  const walk = async (dir: string, relPrefix: string) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      if (errorCode(err) === "ENOENT") return;
+      throw err;
+    }
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const full = join(dir, entry.name);
+      const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await walk(full, rel);
+      } else if (entry.isFile()) {
+        const info = await stat(full);
+        sizes.set(`raw/${rel}`, info.size);
+      }
+    }
+  };
+  await walk(rawDir, "");
+  return sizes;
+}
+
+async function loadExistingParquetAndManifests(
+  parquetDir: string,
+  manifestsDir: string
+): Promise<{
+  existingParquetPaths: Set<string>;
+  prevManifests: Map<string, PartitionManifest>;
+}> {
+  const existingParquetPaths = new Set<string>();
+  const walkParquet = async (dir: string) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (err) {
+      if (errorCode(err) === "ENOENT") return;
+      throw err;
+    }
+    for (const entry of entries) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walkParquet(full);
+      } else if (entry.isFile() && entry.name.endsWith(".parquet")) {
+        existingParquetPaths.add(full);
+      }
+    }
+  };
+  await walkParquet(parquetDir);
+
+  const prevManifests = new Map<string, PartitionManifest>();
+  const manifestEntries = await readdir(manifestsDir).catch((err: unknown) => {
+    if (errorCode(err) === "ENOENT") return [];
+    throw err;
+  });
+  for (const name of manifestEntries) {
+    if (!name.endsWith(".json") || name.startsWith(".")) continue;
+    const parsed = parsePartitionManifest(
+      await readJsonOrNull(join(manifestsDir, name))
+    );
+    if (parsed !== null) {
+      prevManifests.set(
+        partitionKey(parsed.source, parsed.collection, parsed.dt),
+        parsed
+      );
+    }
+  }
+  return { existingParquetPaths, prevManifests };
+}
+
+function defaultRunPython(
+  pythonBin: string,
+  args: readonly string[],
+  interactive: boolean = false
+): { status: number; stdout: string } {
+  if (interactive) {
+    const res = spawnSync(pythonBin, [TELEMETRY_DUCKDB_SCRIPT, ...args], {
+      stdio: "inherit",
+    });
+    return { status: res.status ?? 1, stdout: "" };
+  }
+  const res = spawnSync(pythonBin, [TELEMETRY_DUCKDB_SCRIPT, ...args], {
+    encoding: "utf8",
+  });
+  if (res.status !== 0 && res.stderr) {
+    process.stderr.write(res.stderr);
+  }
+  return { status: res.status ?? 1, stdout: res.stdout ?? "" };
+}
+
+function getS3Client(deps: TelemetryCliDeps): S3Client {
+  if (deps.s3Client) {
+    return deps.s3Client;
+  }
+  const config = loadTelemetryUriVar("TELEMETRY_READ_URI", {
+    envTelemetryPath: deps.envTelemetryPath,
+    fallbackEnv: process.env,
+  });
+  return new S3Client(config);
+}
+
+function getPython(deps: TelemetryCliDeps, venvDir: string): string {
+  return (
+    deps.ensurePython ?? ((dir) => ensureTelemetryPythonEnv({ venvDir: dir }))
+  )(venvDir);
+}
+
+/**
+ * Mirrors `raw/` from R2 into `.cache/telemetry/raw/` incrementally and
+ * rebuilds Parquet partitions whose input files changed.
+ */
+export async function syncTelemetry(
+  options: { readonly source?: string } & TelemetryCliDeps = {}
+): Promise<{
+  downloaded: number;
+  unchangedRemote: number;
+  rebuiltPartitions: number;
+  unchangedPartitions: number;
+  staleWarnings: string[];
+}> {
+  const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
+  const s3 = getS3Client(options);
+  const nowMs = (options.now ?? (() => Date.now()))();
+  const runPy = options.runPython ?? defaultRunPython;
+
+  const listPrefix =
+    options.source !== undefined && options.source.length > 0
+      ? `raw/source=${options.source}/`
+      : "raw/";
+
+  let remoteObjects;
+  try {
+    remoteObjects = await s3.listObjectsV2(listPrefix);
+  } catch (err) {
+    throw new Error(
+      sanitizeUriCredentials(err instanceof Error ? err.message : String(err))
+    );
+  }
+
+  const prevMirror = parseMirrorManifest(
+    await readJsonOrNull(paths.mirrorManifestPath)
+  ) ?? {
+    objects: {},
+  };
+  const existingSizes = await collectLocalRawSizes(paths.rawDir);
+  const mirrorDiff = diffMirrorObjects(
+    remoteObjects,
+    prevMirror,
+    existingSizes
+  );
+
+  const missingKeys = new Set<string>();
+  for (const obj of mirrorDiff.toDownload) {
+    const body = await s3.getObject(obj.key);
+    if (body === null) {
+      missingKeys.add(obj.key);
+      delete mirrorDiff.nextManifest.objects[obj.key];
+      continue;
+    }
+    const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
+    await mkdir(dirname(localPath), { recursive: true });
+    const tmpPath = `${localPath}.tmp-${process.pid}`;
+    await writeFile(tmpPath, body);
+    await rename(tmpPath, localPath);
+  }
+
+  // When filtering by `--source`, preserve other sources' mirror records while
+  // pruning keys deleted remotely under `raw/source=<source>/`.
+  const mergedObjects: Record<string, MirrorManifest["objects"][string]> = {};
+  if (options.source) {
+    for (const [k, v] of Object.entries(prevMirror.objects)) {
+      if (!k.startsWith(listPrefix)) {
+        mergedObjects[k] = v;
+      }
+    }
+  }
+  Object.assign(mergedObjects, mirrorDiff.nextManifest.objects);
+  for (const k of missingKeys) {
+    delete mergedObjects[k];
+  }
+  await writeJsonAtomic(paths.mirrorManifestPath, { objects: mergedObjects });
+
+  const { existingParquetPaths, prevManifests } =
+    await loadExistingParquetAndManifests(paths.parquetDir, paths.manifestsDir);
+  const partitionDiff = diffParquetPartitions({
+    objects: mergedObjects,
+    rawDir: paths.rawDir,
+    parquetDir: paths.parquetDir,
+    manifestsDir: paths.manifestsDir,
+    prevManifests,
+    existingParquetPaths,
+    sourceFilter: options.source,
+  });
+
+  if (partitionDiff.toRebuild.length > 0) {
+    const pythonBin = getPython(options, paths.venvDir);
+    const planPath = join(paths.root, `.rebuild-plan-${process.pid}.json`);
+    await mkdir(paths.root, { recursive: true });
+    await writeFile(
+      planPath,
+      JSON.stringify({
+        partitions: partitionDiff.toRebuild.map((p) => ({
+          collection: p.collection,
+          files: p.rawFiles,
+          outPath: p.outPath,
+        })),
+      }),
+      "utf8"
+    );
+    try {
+      const res = runPy(pythonBin, ["rebuild", "--plan", planPath], false);
+      if (res.status !== 0) {
+        throw new Error(
+          `DuckDB Parquet rebuild exited with status ${res.status}`
+        );
+      }
+    } finally {
+      await unlink(planPath).catch(() => {});
+    }
+
+    for (const rebuilt of partitionDiff.toRebuild) {
+      const manifestName = partitionManifestFilename(
+        rebuilt.source,
+        rebuilt.collection,
+        rebuilt.dt
+      );
+      await writeJsonAtomic(
+        join(paths.manifestsDir, manifestName),
+        rebuilt.manifest
+      );
+    }
+  }
+
+  const downloadedCount = mirrorDiff.toDownload.length - missingKeys.size;
+  console.log(
+    `[telemetry sync] Mirror: ${downloadedCount} downloaded, ${mirrorDiff.unchangedCount} unchanged. ` +
+      `Parquet: ${partitionDiff.toRebuild.length} rebuilt, ${partitionDiff.unchangedCount} up-to-date.`
+  );
+
+  // Check ServerHealth staleness for the queried / synced source(s).
+  const staleWarnings: string[] = [];
+  const sourcesSeen = new Set<string>();
+  for (const key of Object.keys(mergedObjects)) {
+    const parsed = parseRawObjectKey(key);
+    if (parsed !== null) {
+      if (!options.source || parsed.source === options.source) {
+        sourcesSeen.add(parsed.source);
+      }
+    }
+  }
+  if (options.source) {
+    sourcesSeen.add(options.source);
+  }
+
+  let summaries: SourceHealthSummary[] = [];
+  if (existsSync(paths.parquetDir)) {
+    try {
+      const pythonBin = getPython(options, paths.venvDir);
+      const res = runPy(
+        pythonBin,
+        ["sources", "--parquet-dir", paths.parquetDir],
+        false
+      );
+      if (res.status === 0 && res.stdout.trim().length > 0) {
+        summaries = parseSourceSummaries(res.stdout);
+      }
+    } catch {
+      // Fall back below if Parquet query isn't available.
+    }
+  }
+
+  const bySource = new Map(summaries.map((s) => [s.source, s]));
+  for (const source of [...sourcesSeen].sort()) {
+    const summary = bySource.get(source);
+    const staleness = checkSourceStaleness(
+      source,
+      summary?.newestHealthMs ?? null,
+      nowMs
+    );
+    if (staleness.stale && staleness.message) {
+      console.warn(`[telemetry sync] ${staleness.message}`);
+      staleWarnings.push(staleness.message);
+    }
+  }
+
+  return {
+    downloaded: downloadedCount,
+    unchangedRemote: mirrorDiff.unchangedCount,
+    rebuiltPartitions: partitionDiff.toRebuild.length,
+    unchangedPartitions: partitionDiff.unchangedCount,
+    staleWarnings,
+  };
+}
+
+/**
+ * Lists known sources in the local telemetry cache, their row counts,
+ * last-seen `ServerHealth` time, and staleness warnings.
+ */
+export async function listTelemetrySources(
+  options: TelemetryCliDeps = {}
+): Promise<{
+  sources: SourceHealthSummary[];
+  staleWarnings: string[];
+}> {
+  const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
+  const nowMs = (options.now ?? (() => Date.now()))();
+  const runPy = options.runPython ?? defaultRunPython;
+
+  if (!existsSync(paths.parquetDir)) {
+    console.log(
+      "[telemetry sources] No local Parquet cache found. Run `./morcus.sh telemetry sync` first."
+    );
+    return { sources: [], staleWarnings: [] };
+  }
+
+  const pythonBin = getPython(options, paths.venvDir);
+  const res = runPy(
+    pythonBin,
+    ["sources", "--parquet-dir", paths.parquetDir],
+    false
+  );
+  if (res.status !== 0) {
+    throw new Error(`DuckDB sources exited with status ${res.status}`);
+  }
+  const sources = parseSourceSummaries(res.stdout);
+
+  if (sources.length === 0) {
+    console.log("[telemetry sources] No telemetry sources in local cache.");
+    return { sources: [], staleWarnings: [] };
+  }
+
+  const staleWarnings: string[] = [];
+  for (const s of sources) {
+    const staleness = checkSourceStaleness(s.source, s.newestHealthMs, nowMs);
+    const lastSeen =
+      s.newestHealthMs !== null
+        ? new Date(s.newestHealthMs).toISOString()
+        : "never";
+    const ageStr =
+      staleness.ageMs !== null
+        ? `${(staleness.ageMs / (60 * 60 * 1000)).toFixed(1)}h ago`
+        : "n/a";
+    console.log(
+      `${s.source.padEnd(16)} ServerHealth=${String(s.healthRows).padEnd(
+        8
+      )} ApiCalls=${String(s.apiRows).padEnd(
+        10
+      )} lastHealth=${lastSeen} (${ageStr})`
+    );
+    if (staleness.stale && staleness.message) {
+      console.warn(`[telemetry sources] ${staleness.message}`);
+      staleWarnings.push(staleness.message);
+    }
+  }
+  return { sources, staleWarnings };
+}
+
+/**
+ * Runs an ad hoc SQL query (or opens an interactive DuckDB prompt when `sql`
+ * is omitted) against the local telemetry views.
+ */
+export async function queryTelemetry(
+  options: { readonly sql?: string } & TelemetryCliDeps = {}
+): Promise<number> {
+  const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
+  const runPy = options.runPython ?? defaultRunPython;
+  const pythonBin = getPython(options, paths.venvDir);
+  const args = ["query", "--parquet-dir", paths.parquetDir];
+  if (options.sql !== undefined) {
+    args.push("--sql", options.sql);
+  }
+  const res = runPy(pythonBin, args, true);
+  return res.status;
+}
+
+export async function runTelemetryCli(args: {
+  readonly action: string;
+  readonly source?: string;
+  readonly sql?: string;
+}): Promise<boolean> {
+  try {
+    if (args.action === "sync") {
+      await syncTelemetry({
+        source: args.source || undefined,
+      });
+      return true;
+    }
+    if (args.action === "sources") {
+      await listTelemetrySources();
+      return true;
+    }
+    if (args.action === "query") {
+      const code = await queryTelemetry({
+        sql: args.sql || undefined,
+      });
+      return code === 0;
+    }
+    console.error(`Unknown telemetry action '${args.action}'.`);
+    return false;
+  } catch (err) {
+    const msg = sanitizeUriCredentials(
+      err instanceof Error ? err.message : String(err)
+    );
+    console.error(`[telemetry] ${msg}`);
+    return false;
+  }
+}

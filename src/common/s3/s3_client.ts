@@ -5,6 +5,7 @@ import { sanitizeUriCredentials, type S3Config } from "@/common/s3/uri";
 export interface S3ObjectInfo {
   readonly key: string;
   readonly size: number;
+  readonly etag?: string;
   readonly lastModified?: string;
 }
 
@@ -85,10 +86,12 @@ function parseListObjectsXml(xml: string): {
       if (key === undefined) continue;
       const sizeStr = asString(item.Size) ?? "0";
       const size = Number(sizeStr);
+      const etag = normalizeEtag(asString(item.ETag));
       const lastModified = asString(item.LastModified)?.trim();
       objects.push({
         key,
         size: Number.isFinite(size) ? size : 0,
+        ...(etag ? { etag } : {}),
         ...(lastModified ? { lastModified } : {}),
       });
     }
