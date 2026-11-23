@@ -5,6 +5,7 @@ import {
   readdir,
   readFile,
   rename,
+  rm,
   stat,
   unlink,
   writeFile,
@@ -31,6 +32,10 @@ const TELEMETRY_DUCKDB_SCRIPT = resolve(
   __dirname,
   "../../devops/telemetry/telemetry_duckdb.py"
 );
+const TELEMETRY_DASHBOARD_SCRIPT = resolve(
+  __dirname,
+  "../../devops/telemetry/dashboard.py"
+);
 
 export interface SourceHealthSummary {
   readonly source: string;
@@ -51,6 +56,12 @@ export interface TelemetryCliDeps {
     args: readonly string[],
     interactive?: boolean
   ) => { status: number; stdout: string };
+  readonly runMarimo?: (
+    pythonBin: string,
+    args: readonly string[],
+    env: Readonly<Record<string, string>>
+  ) => number;
+  readonly runCheckCommand?: (cmd: string, args: readonly string[]) => number;
 }
 
 function errorCode(err: unknown): string | undefined {
@@ -526,6 +537,136 @@ export async function queryTelemetry(
   return res.status;
 }
 
+async function newestCacheTimestamp(
+  paths: ReturnType<typeof cachePaths>
+): Promise<string> {
+  let newestMs = 0;
+  const checkFile = async (p: string) => {
+    try {
+      const s = await stat(p);
+      if (s.mtimeMs > newestMs) {
+        newestMs = s.mtimeMs;
+      }
+    } catch {
+      // Ignore missing cache metadata files.
+    }
+  };
+  await checkFile(paths.mirrorManifestPath);
+  const manifestEntries = await readdir(paths.manifestsDir).catch(() => []);
+  for (const name of manifestEntries) {
+    if (name.endsWith(".json")) {
+      await checkFile(join(paths.manifestsDir, name));
+    }
+  }
+  if (newestMs === 0) {
+    await checkFile(paths.parquetDir);
+  }
+  return newestMs > 0 ? new Date(newestMs).toISOString() : "unknown";
+}
+
+/**
+ * Syncs telemetry (when `mode === "run"`) and launches the marimo dashboard
+ * (`run` or `edit`) with `TELEMETRY_PARQUET_DIR` pointed at the local cache.
+ */
+export async function launchTelemetryDashboard(
+  options: {
+    readonly mode: "run" | "edit";
+    readonly source?: string;
+  } & TelemetryCliDeps
+): Promise<number> {
+  const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
+  if (options.mode === "run") {
+    try {
+      await syncTelemetry({
+        ...options,
+        source: options.source,
+      });
+    } catch (err) {
+      if (!existsSync(paths.parquetDir)) {
+        throw err;
+      }
+      const msg = sanitizeUriCredentials(
+        err instanceof Error ? err.message : String(err)
+      );
+      const asOf = await newestCacheTimestamp(paths);
+      console.warn(
+        `[telemetry dashboard] sync failed (${msg}); showing cached data as of ${asOf}.`
+      );
+    }
+  }
+  const pythonBin = getPython(options, paths.venvDir);
+  const env: Record<string, string> = {
+    TELEMETRY_PARQUET_DIR: paths.parquetDir,
+  };
+  const args = ["-m", "marimo", options.mode, TELEMETRY_DASHBOARD_SCRIPT];
+  if (options.runMarimo) {
+    return options.runMarimo(pythonBin, args, env);
+  }
+  const res = spawnSync(pythonBin, args, {
+    stdio: "inherit",
+    env: { ...process.env, ...env },
+  });
+  return res.status ?? 1;
+}
+
+export async function checkTelemetry(
+  options: TelemetryCliDeps = {}
+): Promise<boolean> {
+  const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
+  const pythonBin = getPython(options, paths.venvDir);
+  const runCmd =
+    options.runCheckCommand ??
+    ((cmd: string, args: readonly string[]) => {
+      const res = spawnSync(cmd, args, { stdio: "inherit" });
+      return res.status ?? 1;
+    });
+  const telemetryDir = resolve(__dirname, "../../devops/telemetry");
+  const steps: Array<[string, string, readonly string[]]> = [
+    [
+      "pyright",
+      "npx",
+      [
+        "pyright",
+        "-p",
+        join(telemetryDir, "pyrightconfig.json"),
+        "--pythonpath",
+        pythonBin,
+      ],
+    ],
+    [
+      "marimo check",
+      pythonBin,
+      ["-m", "marimo", "check", join(telemetryDir, "dashboard.py")],
+    ],
+    [
+      "telemetry_views_smoke.py",
+      pythonBin,
+      [join(telemetryDir, "telemetry_views_smoke.py")],
+    ],
+    [
+      "telemetry_dashboard_smoke.py",
+      pythonBin,
+      [join(telemetryDir, "telemetry_dashboard_smoke.py")],
+    ],
+  ];
+  try {
+    for (const [label, cmd, cmdArgs] of steps) {
+      console.log(`[telemetry check] Running ${label}...`);
+      const code = runCmd(cmd, cmdArgs);
+      if (code !== 0) {
+        console.error(`[telemetry check] ${label} exited with status ${code}.`);
+        return false;
+      }
+    }
+    return true;
+  } finally {
+    await rm(join(telemetryDir, "__marimo__"), {
+      recursive: true,
+      force: true,
+    }).catch(() => {});
+  }
+}
+
 export async function runTelemetryCli(args: {
   readonly action: string;
   readonly source?: string;
@@ -552,6 +693,16 @@ export async function runTelemetryCli(args: {
         sql: args.sql || undefined,
       });
       return code === 0;
+    }
+    if (args.action === "dashboard" || args.action === "edit") {
+      const code = await launchTelemetryDashboard({
+        mode: args.action === "dashboard" ? "run" : "edit",
+        source: args.source || undefined,
+      });
+      return code === 0;
+    }
+    if (args.action === "check") {
+      return checkTelemetry();
     }
     if (args.action === "backfill") {
       const { runTelemetryBackfill } = await import(

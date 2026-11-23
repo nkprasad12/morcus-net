@@ -1,1 +1,4 @@
 duckdb==2.0.0
+marimo
+altair
+pandas

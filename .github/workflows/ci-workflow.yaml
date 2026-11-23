@@ -79,7 +79,7 @@ jobs:
 
   telemetry-duckdb-checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -94,6 +94,20 @@ jobs:
         run: pip install --require-hashes -r src/devops/telemetry/requirements-duckdb.txt
       - name: Running telemetry views and Parquet fixture smoke test
         run: python src/devops/telemetry/telemetry_views_smoke.py
+      - name: Running telemetry dashboard query smoke test (DuckDB-only)
+        run: python src/devops/telemetry/telemetry_dashboard_smoke.py
+      - name: Set up Node for Pyright
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Installing full telemetry Python dependencies
+        run: pip install --require-hashes -r src/devops/telemetry/requirements.txt
+      - name: Checking telemetry notebook structure
+        run: python -m marimo check src/devops/telemetry/dashboard.py
+      - name: Running telemetry dashboard smoke test (full notebook)
+        run: python src/devops/telemetry/telemetry_dashboard_smoke.py
+      - name: Type-checking telemetry Python modules
+        run: npx --yes pyright@1.1.414 -p src/devops/telemetry/pyrightconfig.json --pythonpath "$(which python)"
 
   build-image:
     strategy:

@@ -26,6 +26,8 @@ import {
   STALE_HEALTH_THRESHOLD_MS,
 } from "@/scripts/telemetry/manifest";
 import {
+  checkTelemetry,
+  launchTelemetryDashboard,
   listTelemetrySources,
   queryTelemetry,
   syncTelemetry,
@@ -706,6 +708,162 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
       } finally {
         logSpy.mockRestore();
         warnSpy.mockRestore();
+      }
+    });
+
+    it("syncs before marimo run on dashboard, and skips sync on edit", async () => {
+      const cacheDir = join(tmpDir, "dash-cache");
+      objects.set(
+        "morcus-telemetry/raw/source=prod/ApiCalls/dt=2026-11-17/seg1.jsonl.gz",
+        {
+          body: gzipSync(
+            '{"timestamp":1794873600000,"source":"prod","build":"c1","name":"/a","status":200,"latencyMs":1}\n'
+          ),
+          etag: "e1",
+        }
+      );
+
+      const events: string[] = [];
+      const mockRunPython = jest.fn((_py: string, args: readonly string[]) => {
+        events.push(`py:${args[0]}`);
+        if (args[0] === "rebuild") {
+          const planIdx = args.indexOf("--plan") + 1;
+          const plan = JSON.parse(readFileSync(args[planIdx], "utf8")) as {
+            partitions: Array<{ outPath: string }>;
+          };
+          for (const p of plan.partitions) {
+            mkdirSync(dirname(p.outPath), { recursive: true });
+            writeFileSync(p.outPath, "PAR1");
+          }
+          return { status: 0, stdout: "ok" };
+        }
+        if (args[0] === "sources") {
+          return { status: 0, stdout: JSON.stringify([]) };
+        }
+        return { status: 0, stdout: "" };
+      });
+      const mockRunMarimo = jest.fn(
+        (
+          _py: string,
+          args: readonly string[],
+          env: Readonly<Record<string, string>>
+        ) => {
+          events.push(`marimo:${args[2]}:${env.TELEMETRY_PARQUET_DIR}`);
+          return 0;
+        }
+      );
+
+      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const runCode = await launchTelemetryDashboard({
+          mode: "run",
+          cacheDir,
+          s3Client,
+          ensurePython: () => "python-dash",
+          runPython: mockRunPython,
+          runMarimo: mockRunMarimo,
+        });
+        expect(runCode).toBe(0);
+        expect(getCount).toBe(1);
+        expect(events).toEqual([
+          "py:rebuild",
+          "py:sources",
+          `marimo:run:${join(cacheDir, "parquet")}`,
+        ]);
+        expect(mockRunMarimo).toHaveBeenCalledWith(
+          "python-dash",
+          [
+            "-m",
+            "marimo",
+            "run",
+            expect.stringMatching(/src\/devops\/telemetry\/dashboard\.py$/),
+          ],
+          { TELEMETRY_PARQUET_DIR: join(cacheDir, "parquet") }
+        );
+
+        events.length = 0;
+        const editCode = await launchTelemetryDashboard({
+          mode: "edit",
+          cacheDir,
+          ensurePython: () => "python-dash",
+          runMarimo: mockRunMarimo,
+        });
+        expect(editCode).toBe(0);
+        expect(getCount).toBe(1); // edit did not trigger sync
+        expect(events).toEqual([`marimo:edit:${join(cacheDir, "parquet")}`]);
+      } finally {
+        logSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("falls back to cached Parquet data with a warning when dashboard sync throws", async () => {
+      const cacheDir = join(tmpDir, "offline-dash-cache");
+      await mkdir(join(cacheDir, "parquet"), { recursive: true });
+      await writeFile(
+        join(cacheDir, "mirror_manifest.json"),
+        JSON.stringify({ version: 1, objects: {} })
+      );
+
+      const throwingS3 = {
+        listObjectsV2: jest.fn(async () => {
+          throw new Error("Network offline");
+        }),
+      } as unknown as S3Client;
+      const mockRunMarimo = jest.fn(() => 0);
+
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const code = await launchTelemetryDashboard({
+          mode: "run",
+          cacheDir,
+          s3Client: throwingS3,
+          ensurePython: () => "python-dash",
+          runMarimo: mockRunMarimo,
+        });
+        expect(code).toBe(0);
+        expect(mockRunMarimo).toHaveBeenCalledTimes(1);
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /sync failed \(Network offline\); showing cached data as of \d{4}-\d{2}-\d{2}T/
+          )
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("checkTelemetry runs pyright, marimo check, and both smoke tests and fails on non-zero exit", async () => {
+      const ran: Array<{ cmd: string; args: readonly string[] }> = [];
+      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+      const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const ok = await checkTelemetry({
+          cacheDir: join(tmpDir, "check-cache"),
+          ensurePython: () => "/fake/venv/bin/python",
+          runCheckCommand: (cmd, args) => {
+            ran.push({ cmd, args });
+            return 0;
+          },
+        });
+        expect(ok).toBe(true);
+        expect(ran.map((r) => r.args.join(" "))).toEqual([
+          expect.stringContaining("pyrightconfig.json"),
+          expect.stringContaining("marimo check"),
+          expect.stringContaining("telemetry_views_smoke.py"),
+          expect.stringContaining("telemetry_dashboard_smoke.py"),
+        ]);
+
+        const failed = await checkTelemetry({
+          cacheDir: join(tmpDir, "check-cache"),
+          ensurePython: () => "/fake/venv/bin/python",
+          runCheckCommand: (cmd) => (cmd === "npx" ? 1 : 0),
+        });
+        expect(failed).toBe(false);
+      } finally {
+        logSpy.mockRestore();
+        errSpy.mockRestore();
       }
     });
   });

@@ -558,8 +558,19 @@ function parseArguments() {
       "'sync': mirror R2 and rebuild changed Parquet partitions. " +
       "'query': run DuckDB SQL against views. " +
       "'sources': list sources and warn on stale ServerHealth. " +
-      "'backfill': rewrite legacy archives/Mongo telemetry into raw/.",
-    choices: ["sync", "query", "sources", "backfill"],
+      "'backfill': rewrite legacy archives/Mongo telemetry into raw/. " +
+      "'dashboard': sync telemetry cache and launch marimo dashboard. " +
+      "'edit': open marimo dashboard in notebook editor. " +
+      "'check': type-check, lint, and run telemetry Python smoke tests.",
+    choices: [
+      "sync",
+      "query",
+      "sources",
+      "backfill",
+      "dashboard",
+      "edit",
+      "check",
+    ],
   });
   telemetry.add_argument("sql", {
     help: "With query: optional SQL statement (omit for interactive prompt).",

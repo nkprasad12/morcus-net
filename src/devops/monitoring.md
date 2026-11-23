@@ -117,9 +117,30 @@ docker compose up -d
 
 ---
 
+# R2 setup (one-time)
+
+1. Create an R2 bucket **before** first use, placed close to whoever reads the telemetry locally (`sync` / DuckDB / dashboard). `S3TelemetrySink` does **not** create buckets.
+2. Under **R2 → Manage API tokens**, create three API tokens, each scoped strictly to that bucket:
+   - **(a) Server token (Object Read & Write)** → set as `TELEMETRY_STORAGE_URI` in the VM's `.env` (`prod` / `dev` upload segments and `HEAD` objects on `412` deduplication).
+   - **(b) Dev read token (Object Read only)** → set as `TELEMETRY_READ_URI` in local `.env.telemetry` (used by `sync`, `query`, `sources`, and `dashboard`).
+   - **(c) Backfill token (Object Read & Write)** → set as `TELEMETRY_WRITE_URI` in local `.env.telemetry`, or pass `--storage-uri "<uri>"` on the command line for one-time backfill (reusing token (a) for backfill is acceptable).
+
+URI format (an explicit bucket path is required; `region` defaults to `auto`):
+
+```dotenv
+https://<access_key_id>:<secret_access_key>@<account_id>.r2.cloudflarestorage.com/<bucket>[?region=auto]
+```
+
+Percent-encode any special characters in `<access_key_id>` or `<secret_access_key>` (e.g. `/` → `%2F`, `+` → `%2B`).
+
+> [!IMPORTANT]
+> Never put dev credentials (`TELEMETRY_READ_URI` or `TELEMETRY_WRITE_URI`) in the repo-root `.env` file, which `./morcus.sh web` and `npm run tsnp` load. Keep them in `.env.telemetry` (gitignored and dockerignored).
+
+---
+
 # Telemetry v2 (Object Storage Spool) — Release N Rollout
 
-When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) writes `ApiCalls` and `ServerHealth` JSONL segments to `/morcus/logs/telemetry-spool/<DB_SOURCE>/` (`$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` on the host) and uploads gzipped segments hourly to S3/R2 (in parallel with `MONGODB_URI` while migrating). If `TELEMETRY_STORAGE_URI` is unset or `CONSOLE_TELEMETRY=yes`, the S3 sink is disabled.
+When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) writes `ApiCalls` and `ServerHealth` JSONL segments to `/morcus/logs/telemetry-spool/<DB_SOURCE>/` (`$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` on the host) and uploads gzipped segments hourly to S3/R2 (in parallel with `MONGODB_URI` while migrating).
 
 ## Enabling on an existing VM (Release N)
 
@@ -132,12 +153,40 @@ Because deployments manage their own `docker-compose.yaml` and `.env`, apply the
    ```
 
 2. Copy the updated `src/devops/docker-compose.yaml` to the VM (adds the `${LOGS_DIR}:/morcus/logs:rw` mount, `TELEMETRY_STORAGE_URI`, `TELEMETRY_SPOOL_MAX_MB`, and `stop_grace_period: 30s` to `prod` and `dev`).
-3. Set `TELEMETRY_STORAGE_URI` in `.env` (format: `https://<access_key_id>:<secret_access_key>@<account_id>.r2.cloudflarestorage.com/<bucket>[?region=auto]`, with special characters in credentials percent-encoded).
+3. Set `TELEMETRY_STORAGE_URI` in `.env` using token (a) from [R2 setup](#r2-setup-one-time).
 4. Recreate the containers:
 
    ```bash
    docker compose up -d
    ```
+
+## Running without R2
+
+- **`TELEMETRY_STORAGE_URI` unset (or blank)**: `S3TelemetrySink` is off. If `MONGODB_URI` is set, telemetry writes to Mongo only; if neither `MONGODB_URI` nor `TELEMETRY_STORAGE_URI` is set, telemetry is disabled and the server runs normally. (If `CONSOLE_TELEMETRY=yes`, telemetry logs to the console and both sinks are off.)
+- **Set-but-broken bucket/token (`401`, `403`, or `404`)**: the HTTP server continues serving normally. Failures are logged with URI credentials redacted, and the uploader does **not** quarantine the segments—it retries at the maximum backoff delay (30 minutes ± 20% jitter). Closed hourly segments accumulate in `$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` up to `TELEMETRY_SPOOL_MAX_MB` (default `1024` MiB per source). Once over cap, the oldest non-open `ApiCalls` segments (and any quarantined `ApiCalls` / unknown files) are evicted first while keeping at least `16 MiB` reserved for `ServerHealth` (older closed `ServerHealth` segments are evicted only after all evictable `ApiCalls` are gone).
+- **How to notice a broken upload**:
+  - `./morcus.sh telemetry sources` prints a stale warning once the newest synced `ServerHealth` row in R2 is more than 2 hours old (or reports that a source has no `ServerHealth` rows yet).
+  - The dashboard's **Telemetry health** tab turns `Last data received` yellow at `1–2h` and red above `2h` (or `never`), plots `Upload delay` against the `1h (expected)` / `2h (alert)` lines, and shows `Data lost in window` (`dropped_rows` / `corrupt_lines`) and `Upload retries in window`.
+
+## Migrating history (one-time backfill)
+
+As noted in [Backups](#backups-prune_backup_uri), once `morcus-pruner` deletes a week from MongoDB, the `.jsonl.gz` archives are its **only copy**:
+
+- If `PRUNE_BACKUP_URI` was left blank, copy `$LOGS_DIR/archives` off the VM first (for example with `rsync` or `scp`).
+- If `PRUNE_BACKUP_URI` points to an S3/R2 bucket, sync/download those archive files to a local directory first.
+
+Preview the backfill with `--dry-run`, then run it for real (using `TELEMETRY_WRITE_URI` in `.env.telemetry` or `--storage-uri "<uri>"`):
+
+```bash
+./morcus.sh telemetry backfill --archives <dir> --mongo "<MONGODB_URI>" --dry-run
+./morcus.sh telemetry backfill --archives <dir> --mongo "<MONGODB_URI>"
+```
+
+How overlap and re-runs work:
+
+- **Deduplication & cutoff**: input documents from `--archives` and `--mongo` are deduplicated by `_id` per collection (`ApiCalls`, `ServerHealth`, `ClientEvents`), with missing/blank `source` written as `"unspecified"`. For each `(source, collection)`, backfill inspects the earliest sink-written `dt=` partition in R2 and skips any row with `timestamp >= minSinkTimestamp`, so live Release N dual-writes are never duplicated.
+- **Safe re-runs vs `--force`**: outputs use deterministic content-addressed names (`backfill-<sha256_12>.jsonl.gz`), so re-running the exact same input skips identical objects. If a different `backfill-*` object already exists in a partition, backfill refuses unless `--force` is passed—and `--force` writes a second `backfill-*` object alongside it, which **duplicates rows** in that partition.
+- **Sync afterward**: run `./morcus.sh telemetry sync` so the local mirror and Parquet cache pick up the backfilled history.
 
 ## Draining before deleting or replacing a VM
 
@@ -149,3 +198,21 @@ docker compose run --rm prod node build/telemetry_drain.js
 ```
 
 `telemetry_drain.js` exits non-zero if any segment or quarantined file remains un-uploaded. Pass `--force` only after confirming `prod` and `dev` are stopped if you need to force-close an `open--*` segment with a fresh lease.
+
+## Switching off Mongo (Release N+1)
+
+1. Run a ~1–2 week dual-write window (`MONGODB_URI` + `TELEMETRY_STORAGE_URI` both set).
+2. Compare daily `ApiCalls` and `ServerHealth` counts in MongoDB Atlas against R2 using `./morcus.sh telemetry query`.
+3. Confirm the local spool is draining cleanly (or run `telemetry_drain.js` across active VMs and take a final pruner archive if needed).
+4. Retire Mongo telemetry in code/config: remove `MongoLogger`, the `pruner` service (`src/devops/pruner/`, `docker-compose.yaml` service, `morcus-pruner` helper image & `build-helper-images` CI entry in `.github/workflows/ci-workflow.yaml`), and `MONGODB_URI` / `PRUNE_*` (`TELEMETRY_RETENTION_DAYS`, `TELEMETRY_MAX_MB`, `PRUNE_BACKUP_URI`, `PRUNE_ARCHIVE_PREFIX`) from `.env.template` and VM `.env` files.
+
+## Local Telemetry CLI & Dashboard Checks
+
+Local R2 mirroring, DuckDB SQL querying, and the marimo dashboard live under `./morcus.sh telemetry` (configured via `.env.telemetry`; see `src/devops/.env.telemetry.template`):
+
+- `./morcus.sh telemetry sync [--source <id>]`: mirror `raw/` from R2 and rebuild changed Parquet partitions.
+- `./morcus.sh telemetry sources`: list sources with row counts and stale `ServerHealth` warnings.
+- `./morcus.sh telemetry query ["<SQL>"]`: run a one-shot DuckDB query against views (or omit SQL for an interactive shell).
+- `./morcus.sh telemetry backfill --archives <dir> --mongo "<uri>" [--storage-uri <uri>] [--dry-run] [--force]`: backfill historical archives and MongoDB rows into R2.
+- `./morcus.sh telemetry dashboard` / `edit`: launch or edit the marimo dashboard.
+- `./morcus.sh telemetry check`: provision/verify `.cache/telemetry/venv` and run Pyright (`src/devops/telemetry/pyrightconfig.json`), `marimo check`, `telemetry_views_smoke.py`, and `telemetry_dashboard_smoke.py`.
