@@ -1,4 +1,7 @@
 import type { Request, Response } from "express";
+import { getCommitId } from "@/common/commit_id";
+
+export { getCommitId };
 
 /**
  * `Cache-Control` for a response that never changes at its URL: content-hashed
@@ -15,19 +18,6 @@ export const DEV_SERVER_ENV = "MORCUS_DEV_SERVER";
 
 /** Distinguishes one server process from another; see {@link getBuildVersion}. */
 const PROCESS_NONCE = Date.now().toString(36);
-
-/**
- * The commit this server was built from, or `undefined` for a build without
- * git metadata. For display and reports; cache keys use
- * {@link getBuildVersion}, which can differ.
- *
- * `start_server.ts` sets `COMMIT_ID` (trimmed) at startup. Read it through
- * this function rather than `process.env` directly, so every caller treats an
- * unset or empty value the same way. `override` is for tests.
- */
-export function getCommitId(override?: string): string | undefined {
-  return (override ?? process.env.COMMIT_ID) || undefined;
-}
 
 /**
  * The version that `?v=` URLs are cached under, or `undefined` when there is

@@ -97,22 +97,31 @@ describe("MongoLogger", () => {
   });
 
   it("logs to database on system health call", async () => {
-    const logger = await MongoLogger.create("foo", "bar");
+    const prevCommit = process.env.COMMIT_ID;
+    process.env.COMMIT_ID = "testcommit";
+    try {
+      const logger = await MongoLogger.create("foo", "bar", "boot99");
 
-    const input = process.memoryUsage();
-    await logger.logServerHealth(input);
+      const input = process.memoryUsage();
+      await logger.logServerHealth(input);
 
-    expect(mockInsertOne).toHaveBeenCalledTimes(1);
-    // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression
-    const loggedEvent: any = mockInsertOne.mock.lastCall!.at(0)!;
-    expect(loggedEvent.rss).toBe(input.rss);
-    expect(loggedEvent.timestamp).toBeDefined();
-    expect(loggedEvent.humanRequests).toBe(0);
-    expect(loggedEvent.humanLatencyMs).toBe(0);
-    expect(loggedEvent.botRequests).toBe(0);
-    expect(loggedEvent.botLatencyMs).toBe(0);
-    expect(loggedEvent.botHeavyRequests).toBe(0);
-    expect(loggedEvent.botHeavyLatencyMs).toBe(0);
+      expect(mockInsertOne).toHaveBeenCalledTimes(1);
+      // eslint-disable-next-line @typescript-eslint/no-confusing-void-expression
+      const loggedEvent: any = mockInsertOne.mock.lastCall!.at(0)!;
+      expect(loggedEvent.rss).toBe(input.rss);
+      expect(loggedEvent.timestamp).toBeDefined();
+      expect(loggedEvent.build).toBe("testcommit");
+      expect(loggedEvent.bootId).toBe("boot99");
+      expect(loggedEvent.humanRequests).toBe(0);
+      expect(loggedEvent.humanLatencyMs).toBe(0);
+      expect(loggedEvent.botRequests).toBe(0);
+      expect(loggedEvent.botLatencyMs).toBe(0);
+      expect(loggedEvent.botHeavyRequests).toBe(0);
+      expect(loggedEvent.botHeavyLatencyMs).toBe(0);
+    } finally {
+      if (prevCommit === undefined) delete process.env.COMMIT_ID;
+      else process.env.COMMIT_ID = prevCommit;
+    }
   });
 
   it("accumulates human, bot, and heavy bot traffic counters and resets them on logServerHealth", async () => {

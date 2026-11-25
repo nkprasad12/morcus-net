@@ -163,10 +163,45 @@ const DENIED_PARAM_KEYS: ReadonlySet<string> = new Set([
   "embedded",
   "save",
 ]);
+/** Click IDs and campaign tags stripped silently for visitor privacy. */
+const TRACKING_PARAM_KEYS: ReadonlySet<string> = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "msclkid",
+  "yclid",
+  "mc_eid",
+  "igshid",
+  "_ga",
+  "_gl",
+]);
 const MAX_PARAM_KEYS = 10;
 const MAX_PARAM_VALUE_LENGTH = 128;
 const MAX_PARAMS_JSON_LENGTH = 1024;
 const MAX_PATH_LENGTH = 128;
+
+function isDeniedParamKey(key: string): boolean {
+  if (DENIED_PARAM_KEYS.has(key)) {
+    return true;
+  }
+  const lower = key.toLowerCase();
+  return TRACKING_PARAM_KEYS.has(lower) || lower.startsWith("utm_");
+}
+
+function sanitizeLoggedExternalUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.username = "";
+    parsed.password = "";
+    parsed.search = "";
+    parsed.hash = "";
+    return parsed.toString();
+  } catch {
+    return rawUrl
+      .split(/[?#]/)[0]
+      .replace(/^([a-z][a-z0-9+.-]*:\/\/|\/\/)[^/@]+@/i, "$1");
+  }
+}
 
 /** Truncates to at most `max` characters, ending in `…` when cut. */
 function truncate(value: string, max: number): string {
@@ -206,7 +241,7 @@ export function collectParams(
   for (const source of [routeParams, query]) {
     for (const [key, rawValue] of Object.entries(source)) {
       if (rawValue === undefined || key in params) continue;
-      if (DENIED_PARAM_KEYS.has(key)) continue;
+      if (isDeniedParamKey(key)) continue;
       const value = flattenParamValue(rawValue);
       if (!PARAM_KEY_SHAPE.test(key) || value === undefined) {
         truncated = true;
@@ -333,7 +368,20 @@ function buildRow(
     const contentLength = Number(req.get("Content-Length"));
     if (Number.isFinite(contentLength)) row.inputLength = contentLength;
   } else {
-    const { params, truncated } = collectParams(req.params, req.query);
+    let query: Readonly<Record<string, unknown>> = req.query;
+    if (pattern === "/externalReader" && req.query.url !== undefined) {
+      const rawUrl = req.query.url;
+      const sanitizedUrl =
+        typeof rawUrl === "string"
+          ? sanitizeLoggedExternalUrl(rawUrl)
+          : Array.isArray(rawUrl)
+          ? rawUrl.map((item) =>
+              typeof item === "string" ? sanitizeLoggedExternalUrl(item) : item
+            )
+          : rawUrl;
+      query = { ...req.query, url: sanitizedUrl };
+    }
+    const { params, truncated } = collectParams(req.params, query);
     if (params !== undefined) row.params = params;
     if (truncated) extras.paramsTruncated = true;
   }

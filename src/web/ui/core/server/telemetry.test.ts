@@ -77,6 +77,9 @@ function makeApp(
   sub.get("/api/completions", (_req, res) => {
     res.json({});
   });
+  sub.get("/externalReader", (_req, res) => {
+    res.send("ok");
+  });
   sub.post("/api/report", (_req, res) => {
     res.json({ success: true });
   });
@@ -394,6 +397,22 @@ describe("telemetryMiddleware", () => {
     expect(res.status).toBe(200);
     debugSpy.mockRestore();
   });
+
+  test("strips query string, fragment, and userinfo from /externalReader params.url", async () => {
+    const targetUrl =
+      "https://alice:s3cr3t@example.com/texts/caesar.html?token=abc&ref=1#access_token=secret";
+    await request(app).get(
+      `/externalReader?url=${encodeURIComponent(targetUrl)}&q=arma`
+    );
+    await settle();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].params).toEqual({
+      url: "https://example.com/texts/caesar.html",
+      q: "arma",
+    });
+    expect(rows[0].extras?.paramsTruncated).toBeUndefined();
+  });
 });
 
 describe("requestTimer", () => {
@@ -421,11 +440,27 @@ describe("collectParams", () => {
     });
   });
 
-  test("drops denied keys silently", () => {
+  test("drops denied and tracking keys silently without setting truncated", () => {
     expect(
       collectParams(
         {},
-        { format: "partial", v: "abc", embedded: "1", save: "1" }
+        {
+          format: "partial",
+          v: "abc",
+          embedded: "1",
+          save: "1",
+          fbclid: "fb1",
+          gclid: "g1",
+          dclid: "d1",
+          msclkid: "m1",
+          yclid: "y1",
+          mc_eid: "mc1",
+          igshid: "ig1",
+          _ga: "ga1",
+          _gl: "gl1",
+          utm_source: "news",
+          utm_medium: "email",
+        }
       )
     ).toEqual({ params: undefined, truncated: false });
   });

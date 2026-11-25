@@ -1,8 +1,10 @@
 export interface TelemetryEvent {
-  /** The time since epoch, in milliseconds, that this event ocurred. */
+  /** The time since epoch, in milliseconds, that this event occurred. */
   readonly timestamp: number;
   /** The source of this event, e.g. local testing, staging, prod, etc... */
   readonly source: string;
+  /** The commit ID this server was built from, when available. */
+  readonly build?: string;
 }
 
 export interface ApiParam {
@@ -30,10 +32,24 @@ export interface ApiCallData {
 
 export interface ApiCallEvent extends TelemetryEvent, ApiCallData {}
 
+/** Process memory metrics in MiB (as returned by `getFormattedMemoryUsage`). */
+export type MemoryUsageMib = NodeJS.MemoryUsage;
+
+export interface TelemetryWriteOptions {
+  readonly timestamp?: number;
+}
+
 export interface TelemetryLogger {
   readonly teardown: () => Promise<void>;
-  readonly logApiCall: (data: ApiCallData) => Promise<void>;
-  readonly logServerHealth: (data: NodeJS.MemoryUsage) => Promise<void>;
+  readonly logApiCall: (
+    data: ApiCallData,
+    options?: TelemetryWriteOptions
+  ) => Promise<void>;
+  /** Logs process memory metrics in MiB (via `getFormattedMemoryUsage`). */
+  readonly logServerHealth: (
+    data: MemoryUsageMib,
+    options?: TelemetryWriteOptions
+  ) => Promise<void>;
 }
 
 export namespace TelemetryLogger {
