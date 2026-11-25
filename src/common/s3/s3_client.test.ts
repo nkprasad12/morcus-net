@@ -196,7 +196,10 @@ describe("common s3", () => {
           return;
         }
         const parsedUrl = new URL(req.url ?? "/", "http://127.0.0.1");
-        const cleanPath = parsedUrl.pathname.replace(/^\/+/, "");
+        const cleanPath = decodeURIComponent(parsedUrl.pathname).replace(
+          /^\/+/,
+          ""
+        );
         const slashIdx = cleanPath.indexOf("/");
         const bucket =
           slashIdx === -1 ? cleanPath : cleanPath.slice(0, slashIdx);
