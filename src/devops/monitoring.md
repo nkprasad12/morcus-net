@@ -183,7 +183,7 @@ Because deployments manage their own `docker-compose.yaml`, `vm_setup.sh`, and `
 - **How to notice whether uploads are healthy or broken**:
   - `docker compose logs dev | grep "TelemetryUploader"` (or `prod`) shows `[TelemetryUploader:<source>] Uploaded <key> (<rows> rows, <bytes> B)` lines hourly when uploads succeed, and retry errors when R2 is failing.
   - `./morcus.sh telemetry sources` prints a stale warning once the newest synced `ServerHealth` row in R2 is more than 2 hours old (or reports that a source has no `ServerHealth` rows yet).
-  - The dashboard's **Telemetry health** tab turns `Last data received` yellow at `1–2h` and red above `2h` (or `never`), plots `Upload delay` against the `1h (expected)` / `2h (alert)` lines, and shows `Data lost in window` (`dropped_rows` / `corrupt_lines`) and `Upload retries in window`.
+  - The dashboard's **Telemetry health** tab turns `Last data received` yellow at `90 min–2h` and red above `2h` (or `never`), plots `Upload delay` against the `1h (expected)` / `2h (alert)` lines, and shows `Data lost in window` (`dropped_rows` / `corrupt_lines`) and `Upload retries in window`.
 
 ## Migrating history (one-time backfill)
 

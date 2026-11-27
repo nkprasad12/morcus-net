@@ -318,10 +318,13 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                     dq.classify_last_received(12 * 60_000), ("green", "12 min ago")
                 )
                 self.assertEqual(
-                    dq.classify_last_received(90 * 60_000), ("yellow", "1.5h ago")
+                    dq.classify_last_received(80 * 60_000), ("green", "1.3h ago")
                 )
                 self.assertEqual(
-                    dq.classify_last_received(3 * dq.HOUR_MS), ("red", "3.0h ago")
+                    dq.classify_last_received(100 * 60_000), ("yellow", "1.7h ago")
+                )
+                self.assertEqual(
+                    dq.classify_last_received(130 * 60_000), ("red", "2.2h ago")
                 )
                 self.assertEqual(dq.classify_upload_delay(None), ("neutral", "n/a"))
                 self.assertEqual(dq.classify_upload_delay(75 * 60), ("green", "1.2h"))

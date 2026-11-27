@@ -37,7 +37,8 @@ DEFAULT_LOW_COUNT_THRESHOLD = 20
 MAX_TARGET_BUCKETS = 2000
 
 # Matches STALE_HEALTH_THRESHOLD_MS (2h) in src/scripts/telemetry/manifest.ts.
-FRESH_HEALTH_THRESHOLD_MS = HOUR_MS
+# ServerHealth emits every ~15 min and uploads hourly, so latest row can be ~75 min old.
+FRESH_HEALTH_THRESHOLD_MS = 90 * 60 * 1000
 STALE_HEALTH_THRESHOLD_MS = 2 * HOUR_MS
 UPLOAD_DELAY_OK_SEC = 75 * 60
 UPLOAD_DELAY_WARN_SEC = 2 * 3600
@@ -70,7 +71,7 @@ def format_delay_sec(delay_sec: int | None) -> str:
 
 
 def classify_last_received(age_ms: int | None) -> tuple[str, str]:
-    """Classifies ``ServerHealth`` freshness (<1h green, 1-2h yellow, >2h red)."""
+    """Classifies ``ServerHealth`` freshness (<90 min green, 90 min-2h yellow, >2h red)."""
     if age_ms is None:
         return "red", "never"
     text = format_age_ms(age_ms)
