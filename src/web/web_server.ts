@@ -92,7 +92,9 @@ function preCompressedMiddleware(getSourceDir: () => string): express.Handler {
       if (req.acceptsEncodings(encoding) !== encoding) continue;
       // Checked per request rather than cached, so a rebuild under a running
       // server is picked up.
-      const file = path.join(getSourceDir(), `${name}.${extension}`);
+      const sourceDir = path.resolve(getSourceDir());
+      const siblingName = `${name}.${extension}`;
+      const file = path.join(sourceDir, siblingName);
       if (!(await isFile(file))) continue;
       res.setHeader("Content-Encoding", encoding);
       res.setHeader("Vary", "Accept-Encoding");
@@ -106,7 +108,7 @@ function preCompressedMiddleware(getSourceDir: () => string): express.Handler {
         PRE_COMPRESSED_CONTENT_TYPES[path.extname(name)]
       );
       res.setHeader(PRECOMPRESSED_HEADER, "1");
-      res.sendFile(file, (err) => {
+      res.sendFile(siblingName, { root: sourceDir }, (err) => {
         if (err && !res.headersSent) next(err);
       });
       return;
@@ -175,6 +177,7 @@ export interface WebServerParams {
 
 export function setupServer(params: WebServerParams): void {
   const app = params.webApp;
+  const publicDir = path.resolve("public");
   // Ahead of the V2 router's own `/assets` static handler.
   app.use("/assets", preCompressedMiddleware(getV2BuildDir));
   // Order matters; see `noTransformEncodedResponses`.
@@ -182,7 +185,8 @@ export function setupServer(params: WebServerParams): void {
   app.use(compression(COMPRESSION_OPTIONS));
   app.get("/serviceworker.js", (_, res) => {
     // Never cached, so a later change here reaches browsers on their next visit.
-    res.sendFile(path.resolve("public", "cleanup_service_worker.js"), {
+    res.sendFile("cleanup_service_worker.js", {
+      root: publicDir,
       headers: {
         "Cache-Control": "no-cache, no-store, must-revalidate",
         "Content-Type": "application/javascript",
@@ -192,12 +196,14 @@ export function setupServer(params: WebServerParams): void {
   // Browsers request `/favicon.ico` on their own, so pages don't need a
   // `<link rel="icon">`.
   app.get("/favicon.ico", (_, res) => {
-    res.sendFile(path.resolve("public", "favicon.ico"), {
+    res.sendFile("favicon.ico", {
+      root: publicDir,
       maxAge: IMAGE_MAX_AGE_MS,
     });
   });
   app.get("/robots.txt", (_, res) => {
-    res.sendFile(path.resolve("public", "robots.txt"), {
+    res.sendFile("robots.txt", {
+      root: publicDir,
       maxAge: METADATA_MAX_AGE_MS,
     });
   });
