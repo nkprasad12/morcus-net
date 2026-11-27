@@ -415,46 +415,66 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
       );
 
       const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
       try {
         await uploader.runPass();
+
+        const counters = uploader.takeCounters();
+        expect(counters.corruptLines).toBe(5);
+        expect(counters.uploadFailures).toBe(0);
+
+        // Only b1-000002 was uploaded
+        const expectedKey =
+          "raw/source=prod/ApiCalls/dt=2026-11-17/b1-000002.jsonl.gz";
+        const uploaded = objects.get(`morcus-telemetry/${expectedKey}`);
+        expect(uploaded).toBeDefined();
+        const cleanedText = `${valid1}\n${valid2}\n`;
+        const expectedSha = sha256Hex(cleanedText);
+        expect(uploaded!.headers["x-amz-meta-raw-sha256"]).toBe(expectedSha);
+        expect(gunzipSync(uploaded!.body).toString("utf8")).toBe(cleanedText);
+        expect(await readdir(sourceDir)).toEqual([]);
+        expect(logSpy).toHaveBeenCalledWith(
+          `[TelemetryUploader:prod] Uploaded ${expectedKey} (2 rows, ${
+            uploaded!.body.byteLength
+          } B)`
+        );
+
+        // 3. Re-delivering identical file -> 412 + HEAD hash match -> deleted locally without new key
+        logSpy.mockClear();
+        await writeFile(mixedFile, `${valid1}\n${valid2}\n`);
+        const putsBefore = putRequests.length;
+        await uploader.runPass();
+        expect(putRequests.length).toBe(putsBefore + 1);
+        expect(await readdir(sourceDir)).toEqual([]);
+        expect(logSpy).toHaveBeenCalledWith(
+          `[TelemetryUploader:prod] Uploaded ${expectedKey} (2 rows, ${
+            uploaded!.body.byteLength
+          } B) (412 identical skip)`
+        );
+
+        // 4. Same name with DIFFERENT content -> 412 + hash mismatch -> uploaded with -<hash8>
+        logSpy.mockClear();
+        const altLine =
+          '{"name":"/corpus","status":200,"latencyMs":9,"timestamp":3,"source":"prod"}\n';
+        const altSha = sha256Hex(altLine);
+        await writeFile(mixedFile, altLine);
+        await uploader.runPass();
+        const altKey = `raw/source=prod/ApiCalls/dt=2026-11-17/b1-000002-${altSha.slice(
+          0,
+          8
+        )}.jsonl.gz`;
+        const altUploaded = objects.get(`morcus-telemetry/${altKey}`);
+        expect(altUploaded).toBeDefined();
+        expect(await readdir(sourceDir)).toEqual([]);
+        expect(logSpy).toHaveBeenCalledWith(
+          `[TelemetryUploader:prod] Uploaded ${altKey} (1 rows, ${
+            altUploaded!.body.byteLength
+          } B)`
+        );
       } finally {
+        logSpy.mockRestore();
         warnSpy.mockRestore();
       }
-
-      const counters = uploader.takeCounters();
-      expect(counters.corruptLines).toBe(5);
-      expect(counters.uploadFailures).toBe(0);
-
-      // Only b1-000002 was uploaded
-      const expectedKey =
-        "raw/source=prod/ApiCalls/dt=2026-11-17/b1-000002.jsonl.gz";
-      const uploaded = objects.get(`morcus-telemetry/${expectedKey}`);
-      expect(uploaded).toBeDefined();
-      const cleanedText = `${valid1}\n${valid2}\n`;
-      const expectedSha = sha256Hex(cleanedText);
-      expect(uploaded!.headers["x-amz-meta-raw-sha256"]).toBe(expectedSha);
-      expect(gunzipSync(uploaded!.body).toString("utf8")).toBe(cleanedText);
-      expect(await readdir(sourceDir)).toEqual([]);
-
-      // 3. Re-delivering identical file -> 412 + HEAD hash match -> deleted locally without new key
-      await writeFile(mixedFile, `${valid1}\n${valid2}\n`);
-      const putsBefore = putRequests.length;
-      await uploader.runPass();
-      expect(putRequests.length).toBe(putsBefore + 1);
-      expect(await readdir(sourceDir)).toEqual([]);
-
-      // 4. Same name with DIFFERENT content -> 412 + hash mismatch -> uploaded with -<hash8>
-      const altLine =
-        '{"name":"/corpus","status":200,"latencyMs":9,"timestamp":3,"source":"prod"}\n';
-      const altSha = sha256Hex(altLine);
-      await writeFile(mixedFile, altLine);
-      await uploader.runPass();
-      const altKey = `raw/source=prod/ApiCalls/dt=2026-11-17/b1-000002-${altSha.slice(
-        0,
-        8
-      )}.jsonl.gz`;
-      expect(objects.get(`morcus-telemetry/${altKey}`)).toBeDefined();
-      expect(await readdir(sourceDir)).toEqual([]);
     });
 
     it("quarantines permanent 4xx and continues queue, while stopping on retryable 5xx and 401/403", async () => {

@@ -214,7 +214,7 @@ export class TelemetryUploader {
     file: ClosedSegmentFile,
     cleaned: CleanedSegment,
     timeoutMs?: number
-  ): Promise<void> {
+  ): Promise<{ key: string; deduplicated: boolean }> {
     const baseKey = segmentObjectKey(this.source, file);
     const putOpts = {
       contentType: "application/gzip",
@@ -224,7 +224,7 @@ export class TelemetryUploader {
     };
     try {
       await this.s3.putObject(baseKey, cleaned.gzBuffer, putOpts);
-      return;
+      return { key: baseKey, deduplicated: false };
     } catch (err) {
       if (!(err instanceof S3HttpError) || err.status !== 412) {
         throw err;
@@ -236,7 +236,7 @@ export class TelemetryUploader {
         );
       }
       if (head.metadata["raw-sha256"] === cleaned.rawSha256) {
-        return;
+        return { key: baseKey, deduplicated: true };
       }
       const altKey = segmentObjectKey(
         this.source,
@@ -245,12 +245,12 @@ export class TelemetryUploader {
       );
       try {
         await this.s3.putObject(altKey, cleaned.gzBuffer, putOpts);
-        return;
+        return { key: altKey, deduplicated: false };
       } catch (altErr) {
         if (altErr instanceof S3HttpError && altErr.status === 412) {
           const altHead = await this.s3.headObject(altKey, timeoutMs);
           if (altHead?.metadata["raw-sha256"] === cleaned.rawSha256) {
-            return;
+            return { key: altKey, deduplicated: true };
           }
         }
         throw altErr;
@@ -293,8 +293,12 @@ export class TelemetryUploader {
     }
 
     try {
-      await this.putWith412Handling(file, cleaned, timeoutMs);
+      const result = await this.putWith412Handling(file, cleaned, timeoutMs);
       await unlink(file.filePath).catch(() => {});
+      const suffix = result.deduplicated ? " (412 identical skip)" : "";
+      console.log(
+        `[TelemetryUploader:${this.source}] Uploaded ${result.key} (${cleaned.validRows} rows, ${cleaned.gzBuffer.byteLength} B)${suffix}`
+      );
       this.consecutiveFailures = 0;
       this.nextRetryAtMs = 0;
       return "continue";

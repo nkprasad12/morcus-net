@@ -180,7 +180,8 @@ Because deployments manage their own `docker-compose.yaml`, `vm_setup.sh`, and `
 
 - **`TELEMETRY_STORAGE_URI` unset (or blank)**: `S3TelemetrySink` is off. If `MONGODB_URI` is set, telemetry writes to Mongo only; if neither `MONGODB_URI` nor `TELEMETRY_STORAGE_URI` is set, telemetry is disabled and the server runs normally. (If `CONSOLE_TELEMETRY=yes`, telemetry logs to the console and both sinks are off.)
 - **Set-but-broken bucket/token (`401`, `403`, or `404`)**: the HTTP server continues serving normally. Failures are logged with URI credentials redacted, and the uploader does **not** quarantine the segments—it retries at the maximum backoff delay (30 minutes ± 20% jitter). Closed hourly segments accumulate in `$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` up to `TELEMETRY_SPOOL_MAX_MB` (default `1024` MiB per source). Once over cap, the oldest non-open `ApiCalls` segments (and any quarantined `ApiCalls` / unknown files) are evicted first while keeping at least `16 MiB` reserved for `ServerHealth` (older closed `ServerHealth` segments are evicted only after all evictable `ApiCalls` are gone).
-- **How to notice a broken upload**:
+- **How to notice whether uploads are healthy or broken**:
+  - `docker compose logs dev | grep "TelemetryUploader"` (or `prod`) shows `[TelemetryUploader:<source>] Uploaded <key> (<rows> rows, <bytes> B)` lines hourly when uploads succeed, and retry errors when R2 is failing.
   - `./morcus.sh telemetry sources` prints a stale warning once the newest synced `ServerHealth` row in R2 is more than 2 hours old (or reports that a source has no `ServerHealth` rows yet).
   - The dashboard's **Telemetry health** tab turns `Last data received` yellow at `1–2h` and red above `2h` (or `never`), plots `Upload delay` against the `1h (expected)` / `2h (alert)` lines, and shows `Data lost in window` (`dropped_rows` / `corrupt_lines`) and `Upload retries in window`.
 
