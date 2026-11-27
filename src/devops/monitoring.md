@@ -120,18 +120,28 @@ docker compose up -d
 # R2 setup (one-time)
 
 1. Create an R2 bucket **before** first use, placed close to whoever reads the telemetry locally (`sync` / DuckDB / dashboard). `S3TelemetrySink` does **not** create buckets.
-2. Under **R2 → Manage API tokens**, create three API tokens, each scoped strictly to that bucket:
+2. Open the bucket's settings in the Cloudflare dashboard and copy its **S3 API** URL: `https://<account_id>.r2.cloudflarestorage.com/<bucket>`. Use this same base URL for all three tokens below.
+3. Under **R2 → Manage API tokens**, create three API tokens, each scoped strictly to that bucket:
+
    - **(a) Server token (Object Read & Write)** → set as `TELEMETRY_STORAGE_URI` in the VM's `.env` (`prod` / `dev` upload segments and `HEAD` objects on `412` deduplication).
    - **(b) Dev read token (Object Read only)** → set as `TELEMETRY_READ_URI` in local `.env.telemetry` (used by `sync`, `query`, `sources`, and `dashboard`).
    - **(c) Backfill token (Object Read & Write)** → set as `TELEMETRY_WRITE_URI` in local `.env.telemetry`, or pass `--storage-uri "<uri>"` on the command line for one-time backfill (reusing token (a) for backfill is acceptable).
 
-URI format (an explicit bucket path is required; `region` defaults to `auto`):
+   For each token, copy the **Access Key ID** and **Secret Access Key** shown on creation — **not** the "Token value" (which is for Cloudflare's own API). The secret is shown only once. Insert `<Access Key ID>:<Secret Access Key>@` right after `https://` in the S3 API URL (`?region=auto` is optional; `region` defaults to `auto`):
 
 ```dotenv
 https://<access_key_id>:<secret_access_key>@<account_id>.r2.cloudflarestorage.com/<bucket>[?region=auto]
 ```
 
-Percent-encode any special characters in `<access_key_id>` or `<secret_access_key>` (e.g. `/` → `%2F`, `+` → `%2B`).
+R2 Access Key IDs and Secret Access Keys are normally hex, so usually nothing needs encoding. If a credential ever contains reserved URI characters (for example an S3-compatible provider with base64 keys), percent-encode them before inserting into the URI:
+
+| Character | Encoded |
+| --------- | ------- |
+| `/`       | `%2F`   |
+| `+`       | `%2B`   |
+| `=`       | `%3D`   |
+| `@`       | `%40`   |
+| `:`       | `%3A`   |
 
 > [!IMPORTANT]
 > Never put dev credentials (`TELEMETRY_READ_URI` or `TELEMETRY_WRITE_URI`) in the repo-root `.env` file, which `./morcus.sh web` and `npm run tsnp` load. Keep them in `.env.telemetry` (gitignored and dockerignored).
@@ -144,13 +154,16 @@ When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) w
 
 ## Enabling on an existing VM (Release N)
 
-Because deployments manage their own `docker-compose.yaml` and `.env`, apply these manual steps once on the VM:
+Because deployments manage their own `docker-compose.yaml`, `vm_setup.sh`, and `.env`, apply these manual steps once on the VM:
 
-1. Create the spool directory owned by UID 1000 (or re-run `./vm_setup.sh`):
+1. Create the spool directory owned by UID 1000. Note that `$LOGS_DIR` is defined in the VM's `.env`, not the shell—if it is unset in your shell, `install -d "$LOGS_DIR/telemetry-spool"` silently creates `/telemetry-spool` at `/` and the server fails with `EACCES: permission denied, mkdir '/morcus/logs/telemetry-spool'`:
 
    ```bash
+   LOGS_DIR=$(readlink -f "$(grep -E '^LOGS_DIR=' .env | cut -d= -f2- | tr -d '"')")
    sudo install -d -o 1000 -g 1000 "$LOGS_DIR/telemetry-spool"
    ```
+
+   Alternatively, copy the updated `src/devops/vm_setup.sh` to the VM and re-run it (the VM's existing `vm_setup.sh` is managed by hand and stale, like `docker-compose.yaml`).
 
 2. Copy the updated `src/devops/docker-compose.yaml` to the VM (adds the `${LOGS_DIR}:/morcus/logs:rw` mount, `TELEMETRY_STORAGE_URI`, `TELEMETRY_SPOOL_MAX_MB`, and `stop_grace_period: 30s` to `prod` and `dev`).
 3. Set `TELEMETRY_STORAGE_URI` in `.env` using token (a) from [R2 setup](#r2-setup-one-time).
@@ -159,6 +172,9 @@ Because deployments manage their own `docker-compose.yaml` and `.env`, apply the
    ```bash
    docker compose up -d
    ```
+
+> [!NOTE]
+> S3TelemetrySink only initializes once at server startup. If it failed to initialize (for example because of permissions or a missing mount) and you fix the host directory, run `docker compose restart dev prod` so the server initializes the sink.
 
 ## Running without R2
 
