@@ -204,6 +204,78 @@ function needsEditorialSeamSpace(left: TextRun, right: TextRun): boolean {
   return WORD_CHAR_RE.test(lastChar) && WORD_CHAR_RE.test(firstChar);
 }
 
+function inlineNodeText(node: ContentXmlChild): string {
+  if (typeof node === "string") {
+    return node;
+  }
+  if (node.name === "br" || node.name === "gap") {
+    return "";
+  }
+  return node.children.map(inlineNodeText).join("");
+}
+
+function endsWithMarker(node: ContentXmlChild): boolean {
+  if (typeof node === "string") {
+    return false;
+  }
+  if (node.name === "br" || node.name === "gap") {
+    return true;
+  }
+  for (let i = node.children.length - 1; i >= 0; i--) {
+    const child = node.children[i];
+    if (typeof child === "string" && child.length === 0) {
+      continue;
+    }
+    return endsWithMarker(child);
+  }
+  return false;
+}
+
+function isFlushEligibleNode(
+  node: ContentXmlChild
+): node is XmlNode<ProcessedWorkContentNodeType> {
+  return (
+    node instanceof XmlNode &&
+    node.name !== "br" &&
+    node.name !== "gap" &&
+    node.getAttr("kind") !== "editorial"
+  );
+}
+
+/**
+ * Marks adjacent inline element siblings that meet with no whitespace at their
+ * boundary (`join="1"`). Unlike TEI XML (where whitespace between sibling tags
+ * like `</choice><choice>` is omitted), PHI JSON preserves all source spaces
+ * explicitly, so two touching styled spans (e.g. `qvid|ve` across smallcaps
+ * and `{43}` Servius Auctus, or hyphen-joined `ve|nabvla`) are always flush
+ * and must not receive a synthetic word-break space in reader or corpus.
+ */
+function markFlushSeams(node: XmlNode<ProcessedWorkContentNodeType>): void {
+  for (let i = 0; i < node.children.length; i++) {
+    const child = node.children[i];
+    if (!(child instanceof XmlNode)) {
+      continue;
+    }
+    if (i > 0 && isFlushEligibleNode(child)) {
+      const prev = node.children[i - 1];
+      if (isFlushEligibleNode(prev) && !endsWithMarker(prev)) {
+        const before = inlineNodeText(prev);
+        const after = inlineNodeText(child);
+        if (
+          before.trim().length > 0 &&
+          after.trim().length > 0 &&
+          !/\s$/.test(before) &&
+          !/^\s/.test(after) &&
+          child.getAttr("join") === undefined
+        ) {
+          child.attrs.push(["join", "1"]);
+        }
+      }
+    }
+    markFlushSeams(child);
+  }
+}
+
 /**
  * Builds a nested XML tree outside -> inside (§4.6):
  * `<span kind="editorial">` -> `<span kind="servius-auctus">` -> `<span rend="...">` -> string / `<gap/>`.
@@ -248,5 +320,7 @@ export function buildRowNode(
     }
     prevGroupLastRun = group[group.length - 1];
   }
-  return new XmlNode<ProcessedWorkContentNodeType>(tag, [], children);
+  const root = new XmlNode<ProcessedWorkContentNodeType>(tag, [], children);
+  markFlushSeams(root);
+  return root;
 }

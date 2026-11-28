@@ -409,7 +409,8 @@ function inlineText(node: XmlNode | string): string {
  * Whether a space must separate two adjacent sibling elements, following the
  * word-boundary rule on `extractRowText` (`corpus_library_utils.ts`): two
  * sibling tags that meet with nothing between them are a word break (rule 2),
- * unless the first ends in `-` (rule 3).
+ * unless the first ends in `-`/`\u2010`, the second is a superscript/subscript,
+ * or the second carries `join="1"` for an explicit flush seam (rule 3).
  *
  * Unstyled wrappers render no element of their own, so without this their
  * contents would run together (Livy `</choice><choice>` as `tumCocles`).
@@ -418,6 +419,9 @@ function inlineText(node: XmlNode | string): string {
  */
 function needsWordBreak(previous: XmlNode, next: XmlNode): boolean {
   if (!isInlineTextElement(previous) || !isInlineTextElement(next)) {
+    return false;
+  }
+  if (next.getAttr("join") === "1") {
     return false;
   }
   const nextRend = next.getAttr("rend");
@@ -460,7 +464,7 @@ const KIND_HTML: Readonly<
   "cast-person": { tag: "div", className: "reader-cast-person" },
   "role-name": { tag: "span", className: "reader-role-name italic" },
   unclear: { tag: "span", className: "reader-unclear" },
-  "servius-auctus": { tag: "span", className: "reader-servius-auctus" },
+  "servius-auctus": { tag: "span", className: "reader-servius-auctus italic" },
 };
 
 /**

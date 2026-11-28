@@ -509,6 +509,30 @@ describe("row_text_parity: extractRowText vs V2 reader tokenization", () => {
     });
   });
 
+  describe('Rule 2 exception: `join="1"` flush seam', () => {
+    it("joins sibling spans when the second carries `join='1'` (PHI mid-word span seam)", () => {
+      const rows = [
+        span(
+          [],
+          span(SMALLCAPS, "QVID"),
+          span(
+            [
+              ["kind", "servius-auctus"],
+              ["join", "1"],
+            ],
+            span(SMALLCAPS, "VE")
+          ),
+          " petat"
+        ),
+      ];
+      const result = assertRowParity(rows);
+      expect(result[0]).toEqual([
+        [0, "QVIDVE"],
+        [1, "petat"],
+      ]);
+    });
+  });
+
   describe("Rule 2 exception: a superscript sibling is set flush", () => {
     it("joins a siglum and its superscript (Pliny's `<hi rend=bold>R</hi><hi rend=sup>2</hi>`)", () => {
       const SUP: [string, string][] = [

@@ -26,14 +26,16 @@ export function validatePageCoverage(
   assert(next === rowCount, `${workId}: rows ${next}.. are on no page`);
 }
 
+function estimateRowWordCount(node: ProcessedWork2["rows"][number][1]): number {
+  const text = node.toString().replace(/<[^>]+>/g, " ");
+  const matches = text.match(/\S+/g);
+  return matches ? matches.length : 0;
+}
+
 function estimateWordCount(rows: ProcessedWork2["rows"]): number {
   let count = 0;
   for (const [, node] of rows) {
-    const text = node.toString().replace(/<[^>]+>/g, " ");
-    const matches = text.match(/\S+/g);
-    if (matches) {
-      count += matches.length;
-    }
+    count += estimateRowWordCount(node);
   }
   return count;
 }
@@ -53,7 +55,12 @@ export function computeCardStarts(
     return [];
   }
 
-  // Explicit configured chunkSize (e.g. Servius Aen. book-scoped verse chunks).
+  // Explicit configured balanced word-target chunking (e.g. Servius book-scoped chunks).
+  if (config?.chunkWords !== undefined) {
+    return buildBalancedWordCardStarts(rows, n, headingRows, config.chunkWords);
+  }
+
+  // Explicit configured chunkSize (row-count chunks, parent-scoped in multi-level works).
   if (config?.chunkSize !== undefined) {
     return buildChunkedCardStarts(rows, n, headingRows, config.chunkSize);
   }
@@ -234,5 +241,124 @@ function buildTwoLevelFragmentCardStarts(
     }
     currentTop = top;
   }
+  return starts;
+}
+
+/**
+ * Splits each parent group (e.g. each book in a `["Book", "Verse"]` work) into
+ * `Math.max(1, Math.round(parentWords / targetWords))` balanced word-weight
+ * chunks so no chunk crosses a parent boundary and no book ends with a tiny
+ * tail page.
+ */
+function buildBalancedWordCardStarts(
+  rows: ProcessedWork2["rows"],
+  depth: number,
+  headingRows: ReadonlySet<number>,
+  targetWords: number
+): { id: string[]; rowIdx: number }[] {
+  const rowWords = rows.map(([, node]) => estimateRowWordCount(node));
+
+  // Partition `rows` into contiguous parent spans [start, end).
+  const groups: Array<{ start: number; end: number; parent: string }> = [];
+  let currentParent: string | undefined = undefined;
+  for (let i = 0; i < rows.length; i++) {
+    const [id] = rows[i];
+    const isCitable = id.length === depth && !headingRows.has(i);
+    if (!isCitable) {
+      continue;
+    }
+    const parent = depth >= 2 ? id.slice(0, -1).join(".") : "";
+    if (currentParent === undefined) {
+      currentParent = parent;
+      groups.push({ start: 0, end: rows.length, parent });
+    } else if (parent !== currentParent) {
+      let boundary = i;
+      const prevStart = groups[groups.length - 1].start;
+      while (
+        boundary > prevStart + 1 &&
+        headingRows.has(boundary - 1) &&
+        (rows[boundary - 1][0].length === 0 ||
+          rows[boundary - 1][0].join(".") === parent)
+      ) {
+        boundary--;
+      }
+      groups[groups.length - 1].end = boundary;
+      currentParent = parent;
+      groups.push({ start: boundary, end: rows.length, parent });
+    }
+  }
+
+  const starts: { id: string[]; rowIdx: number }[] = [];
+  const usedIds = new Set<string>();
+
+  function pushStart(rowIdx: number, id: string[]): boolean {
+    const key = id.join(".");
+    if (usedIds.has(key)) {
+      return false;
+    }
+    usedIds.add(key);
+    starts.push({ id, rowIdx });
+    return true;
+  }
+
+  for (const group of groups) {
+    const citableIndices: number[] = [];
+    let groupWords = 0;
+    for (let i = group.start; i < group.end; i++) {
+      groupWords += rowWords[i];
+      if (rows[i][0].length === depth && !headingRows.has(i)) {
+        citableIndices.push(i);
+      }
+    }
+    if (citableIndices.length === 0) {
+      continue;
+    }
+
+    pushStart(group.start, rows[citableIndices[0]][0]);
+
+    const numChunks = Math.min(
+      citableIndices.length,
+      Math.max(1, Math.round(groupWords / targetWords))
+    );
+    if (numChunks <= 1) {
+      continue;
+    }
+
+    const chunkTarget = groupWords / numChunks;
+    let cumWords = 0;
+    let nextChunk = 1;
+    let lastStartIdx = group.start;
+
+    for (
+      let ci = 0;
+      ci < citableIndices.length && nextChunk < numChunks;
+      ci++
+    ) {
+      const idx = citableIndices[ci];
+      const rangeEnd =
+        ci + 1 < citableIndices.length ? citableIndices[ci + 1] : group.end;
+      const rangeStart = ci === 0 ? group.start : idx;
+      for (let r = rangeStart; r < rangeEnd; r++) {
+        cumWords += rowWords[r];
+      }
+
+      const target = nextChunk * chunkTarget;
+      if (cumWords >= target && ci + 1 < citableIndices.length) {
+        // Walk back over any immediately preceding headings so a chunk never
+        // splits a heading from its first citable row.
+        let boundary = citableIndices[ci + 1];
+        while (boundary > lastStartIdx + 1 && headingRows.has(boundary - 1)) {
+          boundary--;
+        }
+        if (boundary > lastStartIdx) {
+          if (pushStart(boundary, rows[citableIndices[ci + 1]][0])) {
+            lastStartIdx = boundary;
+          }
+        }
+        nextChunk++;
+      }
+    }
+  }
+
   return starts;
 }

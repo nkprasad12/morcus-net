@@ -120,6 +120,7 @@ function assembleRowText(node: XmlNode | string): string {
     if (
       typeof child !== "string" &&
       previous instanceof XmlNode &&
+      child.getAttr("join") !== "1" &&
       !childContent.endsWith("-") &&
       !childContent.endsWith("\u2010") &&
       !isRaisedOrLowered(child)
@@ -156,8 +157,12 @@ function assembleRowText(node: XmlNode | string): string {
  *    `<add>endi</add><add>fingendi</add>` is two words. If the content were
  *    one continuous stretch, one tag would have covered it. In the source
  *    TEI the space falls between the tags (`</choice><choice>`, `</hi><hi>`).
- * 3. Exception to 2: if the first tag ends in `-`, it is a word hyphenated
- *    across a line break (`<hi>lon-</hi><hi>gitudo</hi>`), so join.
+ * 3. Exceptions to 2:
+ *    - if the first tag ends in `-` or `\u2010`, it is a word hyphenated
+ *      across a line break (`<hi>lon-</hi><hi>gitudo</hi>`), so join;
+ *    - if the second tag is a superscript/subscript (`R²`), join;
+ *    - if the second tag carries `join="1"` (an explicit flush seam from a
+ *      source like PHI JSON that preserves all spaces), join.
  * 4. Structure always breaks: lines, blocks, headings, `br`, and note, gap
  *    and space markers.
  * 5. Speaker labels (a play's `<speaker>`, a dialogue's speaker `<label>`),

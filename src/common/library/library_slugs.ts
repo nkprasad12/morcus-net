@@ -53,6 +53,9 @@ const AUTHOR_TO_URL_LOOKUP = new Map<string, string>([
   ["Publius Rutilius Lupus", "rutilius_lupus"],
   ["M. Terentius Varro", "varro"],
   ["Philumenus medicus", "philumenus"],
+  // Major Scholia authors
+  ["Maurus Servius Honoratus (Servius)", "servius"],
+  ["Pomponius Porphyrio", "porphyrio"],
 ]);
 
 /**

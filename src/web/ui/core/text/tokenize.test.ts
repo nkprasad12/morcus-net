@@ -694,6 +694,36 @@ describe("syncWordGroupHover", () => {
     );
     expect(hovered()).toEqual([false, false, false]);
   });
+
+  it("merges words across smallcaps and reader-servius-auctus italic spans", () => {
+    const div = document.createElement("div");
+    div.innerHTML =
+      '<span class="smallcaps">qvid</span><span class="reader-servius-auctus italic"><span class="smallcaps">ve</span></span>';
+    document.body.appendChild(div);
+
+    const seen: Array<{ token: string; cleanWord: string; wordIndex: number }> =
+      [];
+    tokenizeSubtree(div, {
+      joinAcrossInline: true,
+      renderWord: (token, cleanWord, wordIndex) => {
+        seen.push({ token, cleanWord, wordIndex });
+        const span = document.createElement("span");
+        span.className = "lat-word";
+        span.dataset.word = cleanWord;
+        span.textContent = token;
+        return span;
+      },
+    });
+
+    expect(seen).toEqual([
+      { token: "qvid", cleanWord: "qvidve", wordIndex: 0 },
+      { token: "ve", cleanWord: "qvidve", wordIndex: 0 },
+    ]);
+    const parts = Array.from(div.querySelectorAll<HTMLElement>(".lat-word"));
+    expect(parts).toHaveLength(2);
+    expect(parts[0].dataset.wordGroup).toBeDefined();
+    expect(parts[0].dataset.wordGroup).toBe(parts[1].dataset.wordGroup);
+  });
 });
 
 describe("tokenizeTargets", () => {

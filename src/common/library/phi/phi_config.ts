@@ -79,6 +79,12 @@ export interface PhiWorkConfig {
   carryUnpunctuated?: boolean;
   /** Explicit range-page chunk size (rows per page, parent-scoped in multi-level works). */
   chunkSize?: number;
+  /**
+   * Target words per range page, parent-scoped in multi-level works. Each parent
+   * (e.g. a book of Servius) is divided into `Math.max(1, Math.round(words / chunkWords))`
+   * balanced chunks so pages have even weight and no tiny book-tail pages.
+   */
+  chunkWords?: number;
   /** Explicit per-ID resolutions for audited non-contiguous citable ID collisions. */
   nonContiguousIdResolutions?: readonly NonContiguousIdResolution[];
   /**
@@ -108,14 +114,14 @@ export interface PhiCarryOverStats {
 
 /**
  * Works currently enabled for production ingestion by `processPhiJson()`.
- * Includes the 2 regenerated baseline works (`1017.016`, `1348.001`) plus the
- * 13 Phase 1 structured-prose works (15 works total).
+ * Includes the 2 regenerated baseline works (`1017.016`, `1348.001`),
+ * 13 structured-prose works, and 10 major scholia works (Servius & Porphyrio).
  */
 export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   // Baseline (regenerated in v2)
   "phi-json-lat1017.016",
   "phi-json-lat1348.001",
-  // Phase 1: Structured Prose (13 works)
+  // Structured Prose (13 works)
   "phi-json-lat0022.006",
   "phi-json-lat0425.001",
   "phi-json-lat0474.068",
@@ -129,6 +135,17 @@ export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   "phi-json-lat0845.001",
   "phi-json-lat1014.002",
   "phi-json-lat1380.001",
+  // Major Scholia: Servius & Porphyrio (10 works)
+  "phi-json-lat1512.001",
+  "phi-json-lat1512.002",
+  "phi-json-lat1512.003",
+  "phi-json-lat1512.004",
+  "phi-json-lat1512.005",
+  "phi-json-lat1512.006",
+  "phi-json-lat1512.007",
+  "phi-json-lat2349.005",
+  "phi-json-lat2349.006",
+  "phi-json-lat2349.007",
 ]);
 
 /** Per-work overrides and audited collision resolutions. */
@@ -183,14 +200,15 @@ export const PHI_WORK_CONFIG: Readonly<Record<string, PhiWorkConfig>> = {
       { id: "1.19.47", occurrence: 2, replacementLeaf: "47b" },
     ],
   },
-  // Servius, In Georgicon Libros: 1.72 appears before and after 1.71.
+  // Servius, In Georgicon Libros (52.6k w): balanced book-scoped chunks + 1.72 collision.
   "phi-json-lat2349.007": {
+    chunkWords: 5500,
     nonContiguousIdResolutions: [
       { id: "1.72", occurrence: 2, replacementLeaf: "72b" },
     ],
   },
-  // Servius, In Vergilii Aeneidos Libros (288k w): book-scoped verse chunks.
+  // Servius, In Vergilii Aeneidos Libros (288k w): balanced book-scoped chunks.
   "phi-json-lat2349.005": {
-    chunkSize: 200,
+    chunkWords: 5500,
   },
 };

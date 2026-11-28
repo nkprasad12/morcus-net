@@ -169,7 +169,7 @@ describe("convertRawPhi (v2)", () => {
 
       // Single outer servius-auctus span containing smallcaps + ", id est bellum."
       expect(html).toContain(
-        '<span class="reader-servius-auctus"><span class="smallcaps">ARMA</span>, id est bellum.</span>'
+        '<span class="reader-servius-auctus italic"><span class="smallcaps">ARMA</span>, id est bellum.</span>'
       );
       // Editorial span is marked data-no-tokenize and excluded from corpus.
       expect(html).toContain(
@@ -260,6 +260,67 @@ describe("convertRawPhi (v2)", () => {
         '<span class="smallcaps">lon\u2010</span><span class="bold">gitudo</span>'
       );
       expect(extractRowText(result.rows[0][1])).toBe("LON\u2010gitudo");
+    });
+
+    it("preserves mid-word span seams without spurious spaces in reader HTML and corpus text", () => {
+      const work = createPhiWorkJson(
+        [
+          // 2349.005@10.150: qvid|ve across smallcaps -> servius-auctus smallcaps
+          [
+            ["10", "150", "1"],
+            [
+              { text: "qvid", fonts: [7] },
+              { text: "ve", scopes: [43], fonts: [7] },
+            ],
+          ],
+          // 2349.007@1.278: evmenides|qve
+          [
+            ["1", "278", "1"],
+            [
+              { text: "evmenides", fonts: [7] },
+              { text: "qve satae", scopes: [43], fonts: [7] },
+            ],
+          ],
+          // 2349.005@4.131: hyphen-joined across line break ve‐|nabvla
+          [["4", "131", "1"], [{ text: "lato ve\u2010", fonts: [7] }]],
+          [
+            ["4", "131", "2"],
+            [{ text: "nabvla ferro", scopes: [43], fonts: [7] }],
+          ],
+          // Adjacent styled spans mid-word: ii|s (smallcaps -> italic)
+          [
+            ["9", "96", "1"],
+            [
+              { text: "ii", fonts: [7] },
+              { text: "s", fonts: [3] },
+            ],
+          ],
+        ],
+        { idtLevels: ["book", "verse", "line"] }
+      );
+      const result = convertRawPhi(work);
+      const v2 = preprocessForTest(result);
+      const allHtml = v2.pages.map((p) => p.singleHtml).join("\n");
+
+      expect(allHtml).toContain(
+        '<span class="smallcaps">qvid</span><span class="reader-servius-auctus italic"><span class="smallcaps">ve</span></span>'
+      );
+      expect(extractRowText(result.rows[0][1])).toBe("QVIDVE");
+
+      expect(allHtml).toContain(
+        '<span class="smallcaps">evmenides</span><span class="reader-servius-auctus italic"><span class="smallcaps">qve satae</span></span>'
+      );
+      expect(extractRowText(result.rows[1][1])).toBe("EVMENIDESQVE SATAE");
+
+      expect(allHtml).toContain(
+        '<span class="smallcaps">lato ve</span><span class="reader-servius-auctus italic"><span class="smallcaps">nabvla ferro</span></span>'
+      );
+      expect(extractRowText(result.rows[2][1])).toBe("LATO VENABVLA FERRO");
+
+      expect(allHtml).toContain(
+        '<span class="smallcaps">ii</span><span class="italic">s</span>'
+      );
+      expect(extractRowText(result.rows[3][1])).toBe("IIs");
     });
   });
 
@@ -637,6 +698,44 @@ describe("convertRawPhi (v2)", () => {
       expect(result.pages.length).toBeGreaterThan(1);
       const v2 = preprocessForTest(result);
       expect(v2.pages[0].title).toMatch(/^Lines 1–\d+$/);
+    });
+
+    it("splits multi-level books into balanced word-weight chunks when chunkWords is configured", () => {
+      // Book 1 has ~11,000 words -> 2 balanced chunks (~5.5k each) under chunkWords: 5500.
+      // Book 2 has ~2,000 words -> 1 chunk (no tiny tail page).
+      const sentence50 = Array.from(
+        { length: 50 },
+        (_, i) => `verbum${i}`
+      ).join(" ");
+      const lines: PhiDecodedLine[] = [
+        [["1", "t", "1"], [{ text: "LIBER I", scopes: [1] }]],
+      ];
+      for (let v = 1; v <= 22; v++) {
+        for (let l = 1; l <= 10; l++) {
+          lines.push([["1", String(v), String(l)], `${sentence50}.`]);
+        }
+      }
+      lines.push([["2", "t", "1"], [{ text: "LIBER II", scopes: [1] }]]);
+      for (let v = 1; v <= 4; v++) {
+        for (let l = 1; l <= 10; l++) {
+          lines.push([["2", String(v), String(l)], `${sentence50}.`]);
+        }
+      }
+      const work = createPhiWorkJson(lines, {
+        authorCode: "2349",
+        workCode: "005",
+        workId: "phi-json-lat2349.005",
+        idtLevels: ["book", "verse", "line"],
+      });
+      const result = convertRawPhi(work);
+      expect(result.pages).toHaveLength(3);
+      expect(result.pages[0].id[0]).toBe("1");
+      expect(result.pages[1].id[0]).toBe("1");
+      expect(result.pages[2].id).toEqual(["2", "1"]);
+      const v2 = preprocessForTest(result);
+      expect(v2.pages[0].title).toMatch(/^Book 1, Verses 1–\d+$/);
+      expect(v2.pages[1].title).toMatch(/^Book 1, Verses \d+–22$/);
+      expect(v2.pages[2].title).toBe("Book 2, Verses 1–4");
     });
   });
 });

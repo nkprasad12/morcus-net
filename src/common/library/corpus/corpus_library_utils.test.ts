@@ -189,6 +189,21 @@ describe("extractRowText", () => {
     const row = span([], "senatus ", span([["rend", "smallcaps"]], "populus"));
     expect(extractRowText(row)).toBe("senatus POPULUS");
   });
+
+  it("joins sibling elements marked join='1' without inserting a word break", () => {
+    const row = span(
+      [],
+      span([["rend", "smallcaps"]], "qvid"),
+      span(
+        [
+          ["kind", "servius-auctus"],
+          ["join", "1"],
+        ],
+        span([["rend", "smallcaps"]], "ve")
+      )
+    );
+    expect(extractRowText(row)).toBe("QVIDVE");
+  });
 });
 
 const METADATA: LibraryWorkMetadata = {
