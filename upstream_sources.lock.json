@@ -63,7 +63,7 @@
     "hypotactic": {
       "repo": "https://github.com/nkprasad12/hypotactic.git",
       "branch": "main",
-      "commit": "28bd282765adf7aa317c67e728cc747f9d52803a",
+      "commit": "f10a9fee054c56b3c2360a477eff19343adf81cc",
       "env": "HYPOTACTIC_ROOT"
     },
     "phi-public-domain-json": {

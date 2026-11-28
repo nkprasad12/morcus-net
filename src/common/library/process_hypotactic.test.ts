@@ -84,3 +84,92 @@ describe("Hypotactic Library Processing with duplicate poem numbers", () => {
     expect(() => processHypotactic()).toThrow(/Duplicate page id 1\.1/);
   });
 });
+
+describe("Hypotactic manifest-based file filtering", () => {
+  let originalRoot: string | undefined;
+  let tmpDir: string;
+
+  beforeEach(() => {
+    originalRoot = process.env.HYPOTACTIC_ROOT;
+    tmpDir = fs.mkdtempSync("hypotactic-manifest-testdata-");
+    process.env.HYPOTACTIC_ROOT = tmpDir;
+    const horace = fs.readFileSync("testdata/hypotactic/horace.json");
+    fs.writeFileSync(
+      path.join(tmpDir, "horace.json.gz"),
+      zlib.gzipSync(horace)
+    );
+  });
+
+  afterEach(() => {
+    if (originalRoot === undefined) {
+      delete process.env.HYPOTACTIC_ROOT;
+    } else {
+      process.env.HYPOTACTIC_ROOT = originalRoot;
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  test("skips unsupported-only files before gunzipping (including recombined multi-book works)", () => {
+    // Not valid gzip — would throw if processHypotactic tried to decompress them.
+    fs.writeFileSync(path.join(tmpDir, "plautus.json.gz"), "not-gzip-bytes");
+    fs.writeFileSync(path.join(tmpDir, "manilius.json.gz"), "not-gzip-bytes");
+    fs.writeFileSync(
+      path.join(tmpDir, "manifest.json"),
+      JSON.stringify({
+        "horace.json.gz": [["Horace", "Epodes"]],
+        "plautus.json.gz": [["Plautus", "Amphitruo"]],
+        "manilius.json.gz": [
+          ["Manilius", "Astronomica 1"],
+          ["Manilius", "Astronomica 2"],
+        ],
+      })
+    );
+
+    const works = processHypotactic();
+    expect(works).toHaveLength(1);
+    expect(works[0].info.author).toBe("Horace");
+  });
+
+  test("rejects unknown works listed in manifest.json", () => {
+    fs.writeFileSync(path.join(tmpDir, "plautus.json.gz"), "not-gzip-bytes");
+    fs.writeFileSync(
+      path.join(tmpDir, "manifest.json"),
+      JSON.stringify({
+        "horace.json.gz": [["Horace", "Epodes"]],
+        "plautus.json.gz": [["Plautus", "New Unknown Play"]],
+      })
+    );
+
+    expect(() => processHypotactic()).toThrow(
+      /Unknown Hypotactic work Plautus \/ New_Unknown_Play in plautus\.json\.gz/
+    );
+  });
+
+  test("rejects .json.gz files missing from manifest.json", () => {
+    fs.writeFileSync(path.join(tmpDir, "plautus.json.gz"), "not-gzip-bytes");
+    fs.writeFileSync(
+      path.join(tmpDir, "manifest.json"),
+      JSON.stringify({
+        "horace.json.gz": [["Horace", "Epodes"]],
+      })
+    );
+
+    expect(() => processHypotactic()).toThrow(
+      /plautus\.json\.gz is missing from manifest\.json/
+    );
+  });
+
+  test("rejects manifest.json entries for files missing on disk", () => {
+    fs.writeFileSync(
+      path.join(tmpDir, "manifest.json"),
+      JSON.stringify({
+        "horace.json.gz": [["Horace", "Epodes"]],
+        "missing.json.gz": [["Catullus", "Poems"]],
+      })
+    );
+
+    expect(() => processHypotactic()).toThrow(
+      /manifest\.json lists missing file missing\.json\.gz/
+    );
+  });
+});

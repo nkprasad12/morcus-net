@@ -501,6 +501,113 @@ function assertUniqueIds(work: ProcessedWork2): void {
   }
 }
 
+const MANIFEST_FILE = "manifest.json";
+
+function sanitizeWorkKey(value: string): string {
+  return value.replace(/[^a-zA-Z0-9]/g, "_");
+}
+
+function groupManifestWorks(entries: [string, string][]): [string, string][] {
+  const grouped: [string, string][] = [];
+  let lastAuthor: string | undefined = undefined;
+  let lastTitle: string | undefined = undefined;
+  for (const [author, title] of entries) {
+    if (
+      lastAuthor === author &&
+      lastTitle !== undefined &&
+      doTitlesMatch(lastTitle, title)
+    ) {
+      continue;
+    }
+    grouped.push([author, title]);
+    lastAuthor = author;
+    lastTitle = title;
+  }
+  return grouped;
+}
+
+function readHypotacticManifest(
+  root: string
+): Record<string, [string, string][]> | undefined {
+  const manifestPath = path.join(root, MANIFEST_FILE);
+  if (!fs.existsSync(manifestPath)) {
+    return undefined;
+  }
+  const parsed: unknown = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`Invalid Hypotactic ${MANIFEST_FILE}`);
+  }
+  const manifest: Record<string, [string, string][]> = {};
+  for (const [file, entries] of Object.entries(parsed)) {
+    if (!Array.isArray(entries)) {
+      throw new Error(
+        `Invalid manifest entries for ${file} in ${MANIFEST_FILE}`
+      );
+    }
+    const tuples: [string, string][] = [];
+    for (const entry of entries) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        typeof entry[0] !== "string" ||
+        typeof entry[1] !== "string"
+      ) {
+        throw new Error(
+          `Invalid manifest entry for ${file} in ${MANIFEST_FILE}`
+        );
+      }
+      tuples.push([entry[0], entry[1]]);
+    }
+    manifest[file] = tuples;
+  }
+  return manifest;
+}
+
+/**
+ * Selects which `.json.gz` files to decompress using `manifest.json` when present.
+ *
+ * Validates that every `.json.gz` file on disk is listed in the manifest (and vice
+ * versa) and that every listed work is known (`SUPPORTED_WORKS` or `UNSUPPORTED_WORKS`),
+ * then returns only files containing at least one supported work.
+ */
+function selectHypotacticFiles(root: string, gzFiles: string[]): string[] {
+  const manifest = readHypotacticManifest(root);
+  if (manifest === undefined) {
+    return gzFiles;
+  }
+  const gzFileSet = new Set(gzFiles);
+  for (const manifestFile of Object.keys(manifest)) {
+    assert(
+      gzFileSet.has(manifestFile),
+      `Hypotactic ${MANIFEST_FILE} lists missing file ${manifestFile}`
+    );
+  }
+  const selected: string[] = [];
+  for (const file of gzFiles) {
+    const entries = checkPresent(
+      manifest[file],
+      `Hypotactic file ${file} is missing from ${MANIFEST_FILE}`
+    );
+    let hasSupported = false;
+    for (const [rawAuthor, rawTitle] of groupManifestWorks(entries)) {
+      const author = sanitizeWorkKey(rawAuthor);
+      const title = sanitizeWorkKey(rawTitle);
+      if (isSupportedWork(author, title)) {
+        hasSupported = true;
+      } else {
+        assert(
+          isUnsupportedWork(author, title),
+          `Unknown Hypotactic work ${author} / ${title} in ${file}`
+        );
+      }
+    }
+    if (hasSupported) {
+      selected.push(file);
+    }
+  }
+  return selected;
+}
+
 function isSupportedWork(author: string, title: string): boolean {
   for (const [supportedAuthor, supportedTitle] of SUPPORTED_WORKS) {
     if (author === supportedAuthor && title === supportedTitle) {
@@ -521,18 +628,16 @@ function isUnsupportedWork(author: string, title: string): boolean {
 
 export function processHypotactic(): ProcessedWork2[] {
   const root = envVar("HYPOTACTIC_ROOT");
-  const files = fs.readdirSync(root);
+  const gzFiles = fs.readdirSync(root).filter((f) => f.endsWith(".json.gz"));
+  const filesToProcess = selectHypotacticFiles(root, gzFiles);
   // fs.mkdirSync("hypo_out", { recursive: true });
   const processedWorks: ProcessedWork2[] = [];
-  for (const file of files) {
-    if (!file.endsWith(".json.gz")) {
-      continue;
-    }
+  for (const file of filesToProcess) {
     const data = getFileJson(path.join(root, file));
     const works = recombineWorks(parseHypotacticJson(data, file));
     for (const work of works) {
-      const author = work.works[0].author.replace(/[^a-zA-Z0-9]/g, "_");
-      const title = work.works[0].title.replace(/[^a-zA-Z0-9]/g, "_");
+      const author = sanitizeWorkKey(work.works[0].author);
+      const title = sanitizeWorkKey(work.works[0].title);
       if (!isSupportedWork(author, title)) {
         assert(isUnsupportedWork(author, title));
         continue;
