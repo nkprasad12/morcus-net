@@ -89,7 +89,7 @@
     "thelatinlibrary": {
       "repo": "https://github.com/nkprasad12/TheLatinLibrary.git",
       "branch": "main",
-      "commit": "8be54c192f45a5477ee70cd22728e3ee6a416118",
+      "commit": "8201717e2507214c52980204e9791aaa919062e1",
       "env": "THELATINLIBRARY_ROOT"
     },
     "modern-douay-rheims": {
