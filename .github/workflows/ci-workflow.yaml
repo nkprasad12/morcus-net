@@ -126,24 +126,36 @@ jobs:
       LATEST: ghcr.io/nkprasad12/morcus:dev-latest${{ matrix.tag_suffix }}
       PREVIOUS: ghcr.io/nkprasad12/morcus:dev-previous${{ matrix.tag_suffix }}
       PR_LATEST: ghcr.io/nkprasad12/morcus:pr-latest${{ matrix.tag_suffix }}
+      BUILD_CACHE: ghcr.io/nkprasad12/morcus:buildcache-${{ matrix.arch }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Seconds, versus minutes for a Docker build that can't fetch a pin.
       - name: Verify upstream data pins
         run: node src/scripts/upstream/verify_pins.mjs
-      - name: Build image
+      - name: Set up Docker Buildx
+        run: docker buildx create --name morcus-builder --driver docker-container --use --bootstrap
+      - name: Log in to registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u $ --password-stdin
+      - name: Build and cache deps stage
+        if: github.ref == 'refs/heads/dev'
         run: |
-          docker build . --tag $CANDIDATE \
+          docker buildx build . \
+            --target deps \
+            --cache-from "type=registry,ref=$BUILD_CACHE" \
+            --cache-to "type=registry,ref=$BUILD_CACHE,mode=max,oci-mediatypes=true,image-manifest=true"
+      - name: Build and push image
+        run: |
+          docker buildx build . \
+            --push \
+            --provenance=false \
+            --tag "$CANDIDATE" \
+            --cache-from "type=registry,ref=$BUILD_CACHE" \
             --build-arg "SOURCE_VERSION=${{ github.sha }}" \
             --label "runnumber=${GITHUB_RUN_ID}" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
             --label "org.opencontainers.image.revision=${{ github.sha }}" \
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      - name: Log in to registry
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u $ --password-stdin
-      - name: Push image
-        run: docker push $CANDIDATE
       # If runs for two `dev` pushes overlap, the older one may finish last.
       # Only move `dev-latest` (and `dev-previous`) if this commit is still
       # the head of `dev`, so `dev-latest` can never go backwards.
@@ -160,17 +172,13 @@ jobs:
           fi
       - name: Backup current dev image
         if: steps.head.outputs.is_head == 'true'
-        run: docker pull $LATEST && docker tag $LATEST $PREVIOUS && docker push $PREVIOUS || true
+        run: docker buildx imagetools create --prefer-index=false --tag "$PREVIOUS" "$LATEST" || true
       - name: Push latest dev image
         if: steps.head.outputs.is_head == 'true'
-        run: |
-          docker tag $CANDIDATE $LATEST
-          docker push $LATEST
+        run: docker buildx imagetools create --prefer-index=false --tag "$LATEST" "$CANDIDATE"
       - name: Push latest PR image
         if: github.ref != 'refs/heads/dev'
-        run: |
-          docker tag $CANDIDATE $PR_LATEST
-          docker push $PR_LATEST
+        run: docker buildx imagetools create --prefer-index=false --tag "$PR_LATEST" "$CANDIDATE"
 
   validate-image:
     needs: [build-image]
