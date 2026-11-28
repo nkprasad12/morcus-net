@@ -779,9 +779,9 @@ describe("processPhiJson", () => {
       }
     );
     const disabled = createPhiWorkJson([[["1", "1"], "Not yet enabled."]], {
-      authorCode: "1236",
+      authorCode: "9999",
       workCode: "001",
-      workId: "phi-json-lat1236.001",
+      workId: "phi-json-lat9999.001",
       idtLevels: ["page", "line"],
     });
 
@@ -794,7 +794,7 @@ describe("processPhiJson", () => {
       JSON.stringify(seneca)
     );
     fs.writeFileSync(
-      path.join(worksDir, "lat1236.001.json"),
+      path.join(worksDir, "lat9999.001.json"),
       JSON.stringify(disabled)
     );
     // Root-level manifest.json must be ignored (no walkDir).
@@ -806,12 +806,89 @@ describe("processPhiJson", () => {
     expect(ENABLED_PHI_WORKS.has("phi-json-lat1017.016")).toBe(true);
     expect(ENABLED_PHI_WORKS.has("phi-json-lat1348.001")).toBe(true);
     expect(ENABLED_PHI_WORKS.has("phi-json-lat0684.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat1236.001")).toBe(false);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1236.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat9999.001")).toBe(false);
 
     const results = processPhiJson(tempDir);
     expect(results.map((w) => w.info.workId)).toEqual([
       "phi-json-lat1017.016",
       "phi-json-lat1348.001",
+    ]);
+  });
+
+  it("handles multiple inline headings within a single page/line page without citation collision", () => {
+    const raw = createPhiWorkJson(
+      [
+        [["8", "1"], "Prima pars paginae."],
+        [["8", "12t"], "PAVLO POST"],
+        [["8", "13"], "Secunda pars paginae."],
+        [["8", "20t"], "STATIM"],
+        [["8", "21"], "Tertia pars paginae."],
+      ],
+      {
+        authorCode: "0803",
+        workCode: "001",
+        workId: "phi-json-lat0803.001",
+        idtLevels: ["page", "line"],
+      }
+    );
+
+    const work = convertRawPhi(raw);
+    expect(work.rows.map(([id, node]) => [id.join("."), node.name])).toEqual([
+      ["8", "span"],
+      ["8", "head"],
+      ["8b", "span"],
+      ["8", "head"],
+      ["8c", "span"],
+    ]);
+  });
+
+  it("joins bracket-trailing EOL hyphens while preserving the closing bracket", () => {
+    const raw = createPhiWorkJson(
+      [
+        [["100", "1"], "et eam ⟨sig‐⟩"],
+        [["100", "2"], "nificari per ⟨ma‐⟩"],
+        [["100", "3"], "tronae nomen."],
+      ],
+      {
+        authorCode: "1236",
+        workCode: "001",
+        workId: "phi-json-lat1236.001",
+        idtLevels: ["page", "line"],
+      }
+    );
+
+    const work = convertRawPhi(raw);
+    expect(work.rows).toHaveLength(1);
+    const text = extractRowText(work.rows[0][1]);
+    expect(text).toBe("et eam ⟨sig⟩nificari per ⟨ma⟩tronae nomen.");
+    expect(work.rows[0][1].toString()).toBe(
+      "<span>et eam ⟨sig⟩nificari per ⟨ma⟩tronae nomen.</span>"
+    );
+  });
+
+  it("recognizes \\d+t\\d+ heading tags (e.g. Asconius 10t1/10t2 ENARRATIO)", () => {
+    const raw = createPhiWorkJson(
+      [
+        [["10", "1"], "Finis argumenti."],
+        [["10", "10t1"], "ENARRATIO"],
+        [["10", "10t2"], "CIRCA VERSVM A PRIMO"],
+        [["10", "11"], "Initium enarrationis."],
+      ],
+      {
+        authorCode: "0803",
+        workCode: "001",
+        workId: "phi-json-lat0803.001",
+        idtLevels: ["page", "line"],
+      }
+    );
+
+    const work = convertRawPhi(raw);
+    expect(work.rows.map(([id, node]) => [id.join("."), node.name])).toEqual([
+      ["10", "span"],
+      ["10", "head"],
+      ["10", "head"],
+      ["10b", "span"],
     ]);
   });
 });

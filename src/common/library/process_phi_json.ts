@@ -68,7 +68,7 @@ export {
 export { containsLatinOrGreek } from "@/common/library/phi/phi_runs";
 
 const WORKS_SUBDIR = "works";
-const PHI_TITLE_TAG_RE = /^(?:t\d*|\d+t)$/;
+const PHI_TITLE_TAG_RE = /^(?:t\d*|\d+t\d*)$/;
 const SAFE_ID_PART_RE = /^[A-Za-z0-9()_,-]+$/;
 
 interface IdtLayout {

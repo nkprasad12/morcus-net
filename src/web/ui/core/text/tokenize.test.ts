@@ -772,4 +772,29 @@ describe("tokenizeTargets", () => {
 
     expect(container.querySelectorAll(".lat-word")).toHaveLength(3);
   });
+
+  it("tokenizes words with NFC underdots and combining U+0323 as single clickable words", () => {
+    const container = document.createElement("div");
+    container.setAttribute("data-tokenize-target", "true");
+    container.textContent =
+      "genị c\u0323aput g\u0323rave p\u0323ater q\u0323uod †ạḍẹịḷṃṇọṛṣṭụ†";
+    document.body.appendChild(container);
+
+    tokenizeTargets(container, {
+      renderWord: (token, cleanWord) =>
+        createWordSpan(token, { word: cleanWord }),
+    });
+
+    const words = Array.from(
+      container.querySelectorAll<HTMLElement>(".lat-word")
+    ).map((el) => [el.textContent, el.dataset.word]);
+    expect(words).toEqual([
+      ["genị", "geni"],
+      ["c\u0323aput", "caput"],
+      ["g\u0323rave", "grave"],
+      ["p\u0323ater", "pater"],
+      ["q\u0323uod", "quod"],
+      ["ạḍẹịḷṃṇọṛṣṭụ", "adeilmnorstu"],
+    ]);
+  });
 });

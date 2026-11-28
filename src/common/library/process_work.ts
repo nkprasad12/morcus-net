@@ -2038,6 +2038,15 @@ function hasIndexedText(node: XmlNode | string): boolean {
 }
 
 /**
+ * Whether a row root is a heading that receives no `#sec-` citation anchor.
+ * Shared with `work_preprocessor.ts` so invariant checks and reader rendering
+ * cannot drift apart.
+ */
+export function isHeadingRowNode(node: XmlNode): boolean {
+  return node.name === "head" || node.getAttr("sectionHead") === "1";
+}
+
+/**
  * Build-time output assertions on a processed work (`docs/PLAN.md` §4.3,
  * pillar 2: citation presence, well-formed row ids, uniform citation depth,
  * unique contiguous pages, and text coverage across pages). Body-to-row text
@@ -2081,16 +2090,18 @@ export function assertOutputInvariants(
   // the same number (Cato's preface and chapter 1), would otherwise give two
   // `#sec-` anchors and break corpus search-to-reader links.
   const seenCitable = new Set<string>();
-  rows.forEach(([id], i) => {
-    if (!isCitable(id)) {
+  let lastCitableKey: string | undefined = undefined;
+  rows.forEach(([id, node]) => {
+    if (!isCitable(id) || isHeadingRowNode(node)) {
       return;
     }
     const key = id.join(".");
-    if (i > 0 && areArraysEqual(rows[i - 1][0], id)) {
+    if (key === lastCitableKey) {
       return;
     }
     assert(!seenCitable.has(key), () => `Citation ${key} occurs twice`);
     seenCitable.add(key);
+    lastCitableKey = key;
   });
   // There are pages, their ids are unique, and they cover every citable row.
   assert(pages.length > 0, "No pages");

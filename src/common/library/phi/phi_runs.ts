@@ -8,7 +8,7 @@ import type {
   PhiLineContent,
 } from "@/common/library/phi/phi_config";
 
-const TRAILING_HYPHENS = "-‐‑";
+const TRAILING_HYPHEN_CLOSER_RE = /[-‐‑](['"’”)\]⟩]*)$/;
 const CLAUSE_ENDERS = new Set([".", ";", ":", "!", "?"]);
 const CLOSING_PUNCT_RE = /['"’”)\]⟩]/;
 const ABBREV_BEFORE_DOT_RE =
@@ -112,9 +112,7 @@ export function endsWithTrailingHyphen(runs: readonly TextRun[]): boolean {
     return false;
   }
   const trimmed = runs[idx].text.trimEnd();
-  return (
-    trimmed.length > 0 && TRAILING_HYPHENS.includes(trimmed[trimmed.length - 1])
-  );
+  return TRAILING_HYPHEN_CLOSER_RE.test(trimmed);
 }
 
 export function stripTrailingHyphen(runs: TextRun[]): void {
@@ -123,11 +121,9 @@ export function stripTrailingHyphen(runs: TextRun[]): void {
     return;
   }
   const trimmed = runs[idx].text.trimEnd();
-  if (
-    trimmed.length > 0 &&
-    TRAILING_HYPHENS.includes(trimmed[trimmed.length - 1])
-  ) {
-    runs[idx].text = trimmed.slice(0, -1);
+  const match = TRAILING_HYPHEN_CLOSER_RE.exec(trimmed);
+  if (match !== null) {
+    runs[idx].text = trimmed.slice(0, match.index) + match[1];
     if (runs[idx].text.length === 0) {
       runs.splice(idx, 1);
     }

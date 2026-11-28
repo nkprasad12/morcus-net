@@ -115,7 +115,8 @@ export interface PhiCarryOverStats {
 /**
  * Works currently enabled for production ingestion by `processPhiJson()`.
  * Includes the 2 regenerated baseline works (`1017.016`, `1348.001`),
- * 13 structured-prose works, and 10 major scholia works (Servius & Porphyrio).
+ * 13 structured-prose works, 10 major scholia works (Servius & Porphyrio),
+ * and 34 page/line prose treatises and commentaries (59 works total).
  */
 export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   // Baseline (regenerated in v2)
@@ -146,6 +147,41 @@ export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   "phi-json-lat2349.005",
   "phi-json-lat2349.006",
   "phi-json-lat2349.007",
+  // Prose treatises, commentaries, and grammarians (34 works)
+  "phi-json-lat0803.001",
+  "phi-json-lat0803.002",
+  "phi-json-lat0803.003",
+  "phi-json-lat0803.004",
+  "phi-json-lat0803.005",
+  "phi-json-lat0812.003",
+  "phi-json-lat0812.004",
+  "phi-json-lat0812.005",
+  "phi-json-lat0812.006",
+  "phi-json-lat0812.007",
+  "phi-json-lat0963.002",
+  "phi-json-lat1227.001",
+  "phi-json-lat1229.001",
+  "phi-json-lat1229.002",
+  "phi-json-lat1236.001",
+  "phi-json-lat1363.002",
+  "phi-json-lat1370.001",
+  "phi-json-lat1370.002",
+  "phi-json-lat1370.003",
+  "phi-json-lat1370.004",
+  "phi-json-lat1374.001",
+  "phi-json-lat1377.001",
+  "phi-json-lat1377.002",
+  "phi-json-lat1377.003",
+  "phi-json-lat1377.004",
+  "phi-json-lat1377.005",
+  "phi-json-lat1377.006",
+  "phi-json-lat1377.007",
+  "phi-json-lat1377.008",
+  "phi-json-lat2335.001",
+  "phi-json-lat2349.001",
+  "phi-json-lat2349.002",
+  "phi-json-lat2349.003",
+  "phi-json-lat2349.004",
 ]);
 
 /** Per-work overrides and audited collision resolutions. */
@@ -186,6 +222,22 @@ export const PHI_WORK_CONFIG: Readonly<Record<string, PhiWorkConfig>> = {
   },
   "phi-json-lat1380.001": {
     editor: "P. Mihaileanu",
+  },
+  // Prose treatises & grammarians: balanced range-page chunking and subscriptions.
+  "phi-json-lat0963.002": {
+    chunkSize: 10,
+  },
+  "phi-json-lat1236.001": {
+    chunkSize: 8,
+  },
+  "phi-json-lat1370.001": {
+    chunkSize: 11,
+  },
+  "phi-json-lat1374.001": {
+    chunkSize: 13,
+  },
+  "phi-json-lat1377.002": {
+    editorialLinePatterns: [/^explicit de accentibus\.$/],
   },
   // Audited non-contiguous citable ID collisions (§4.7):
   // Ilias Latina: line 874 appears bracketed before 873 and again in place after 873.

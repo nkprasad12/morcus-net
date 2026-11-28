@@ -56,6 +56,15 @@ const AUTHOR_TO_URL_LOOKUP = new Map<string, string>([
   // Major Scholia authors
   ["Maurus Servius Honoratus (Servius)", "servius"],
   ["Pomponius Porphyrio", "porphyrio"],
+  // Grammarians, commentators, and technical prose authors
+  ["Quintus Asconius Pedianus", "asconius"],
+  ["Gaius Caesius Bassus", "caesius_bassus"],
+  ["Quintus Remmius Palaemon", "remmius_palaemon"],
+  ["Balbus, grom.", "balbus"],
+  ["Flavius Caper", "caper"],
+  ["Sextus Pompeius Festus", "festus"],
+  ["Quintus Terentius Scaurus", "terentius_scaurus"],
+  ["Anonymi de Differentiis [Fronto]", "pseudo_fronto"],
 ]);
 
 /**
@@ -231,6 +240,16 @@ export const URL_NAME_BY_WORK_ID = new Map<string, string>([
   ["phi-json-lat0631.003", "historiae_fragmenta"],
   ["phi-json-lat1014.002", "controversiae_excerpta"],
   ["phi-json-lat1380.001", "de_medicina"],
+  // Grammarians & technical prose: drop `(dub.)` and expand abbreviated URL slugs.
+  ["phi-json-lat0812.003", "de_metris_horatii"],
+  ["phi-json-lat0812.004", "breviatio_pedum"],
+  ["phi-json-lat0812.005", "de_compositionibus"],
+  ["phi-json-lat0812.006", "genera_versuum"],
+  ["phi-json-lat0812.007", "poeticae_species"],
+  ["phi-json-lat0963.002", "ars"],
+  ["phi-json-lat1370.002", "de_adverbio_et_praepositione"],
+  ["phi-json-lat1370.003", "fragmentum_in_codice_parisino_7520"],
+  ["phi-json-lat1370.004", "de_ordinatione_partium_orationis"],
 ]);
 
 /** Short display titles pinned by work id, for the same reason. */

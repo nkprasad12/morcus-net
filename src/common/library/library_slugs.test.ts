@@ -30,8 +30,36 @@ describe("urlifyAuthor", () => {
     ["Publius Rutilius Lupus", "rutilius_lupus"],
     ["Philumenus medicus", "philumenus"],
     ["Pseudo-Cicero", "pseudo_cicero"],
+    ["Quintus Asconius Pedianus", "asconius"],
+    ["Gaius Caesius Bassus", "caesius_bassus"],
+    ["Quintus Remmius Palaemon", "remmius_palaemon"],
+    ["Balbus, grom.", "balbus"],
+    ["Flavius Caper", "caper"],
+    ["Sextus Pompeius Festus", "festus"],
+    ["Quintus Terentius Scaurus", "terentius_scaurus"],
+    ["Anonymi de Differentiis [Fronto]", "pseudo_fronto"],
+    ["Maurus Servius Honoratus (Servius)", "servius"],
   ])("maps %s to %s", (author, slug) => {
     expect(urlifyAuthor(author)).toBe(slug);
+  });
+
+  it("drops (dub.) and expands abbreviations in pinned work URL slugs", () => {
+    expect(urlifyWork("phi-json-lat0963.002", "Ars (dub.)")).toBe("ars");
+    expect(
+      urlifyWork("phi-json-lat0812.007", "Poeticae species Lat. (dub.)")
+    ).toBe("poeticae_species");
+    expect(
+      urlifyWork("phi-json-lat1370.002", "De Adverbio et Praeposit.")
+    ).toBe("de_adverbio_et_praepositione");
+    expect(
+      urlifyWork("phi-json-lat1370.003", "fr. in codice Parisino 7520")
+    ).toBe("fragmentum_in_codice_parisino_7520");
+    expect(
+      urlifyWork(
+        "phi-json-lat1370.004",
+        "De ordinatione partium orationis (dub.)"
+      )
+    ).toBe("de_ordinatione_partium_orationis");
   });
 });
 

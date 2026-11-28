@@ -9,7 +9,10 @@ import type {
   V2PreprocessedPage,
   V2PreprocessedWork,
 } from "@/common/library/preprocess/preprocessed_types";
-import { BLOCK_CONTENT_KINDS } from "@/common/library/process_work";
+import {
+  BLOCK_CONTENT_KINDS,
+  isHeadingRowNode,
+} from "@/common/library/process_work";
 import {
   formatRomanLawGutter,
   formatSectionPath,
@@ -962,8 +965,7 @@ export function preprocessWorkToV2(
         citationStyle,
         textParts
       );
-      const isHeadingRow =
-        node.name === "head" || node.getAttr("sectionHead") === "1";
+      const isHeadingRow = isHeadingRowNode(node);
       const isFullDepthLeaf =
         secId.length === textParts.length && !isHeadingRow;
       const isRomanLawLeaf =

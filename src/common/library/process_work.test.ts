@@ -1744,6 +1744,60 @@ describe("assertOutputInvariants", () => {
     ).not.toThrow();
   });
 
+  it("ignores heading rows when checking duplicate citable ids", () => {
+    const head = (id: string): ProcessedWork2["rows"][number] => [
+      id.split("."),
+      new XmlNode("head", [], ["Heading"]),
+    ];
+    const rows = [row("8"), head("8"), row("8b"), head("8"), row("8c")];
+    expect(() =>
+      assertOutputInvariants(
+        {
+          rows,
+          textParts: ["Page"],
+          pages: [{ id: ["8"], rows: [0, 5] }],
+        },
+        { headingRows: new Set([1, 3]) }
+      )
+    ).not.toThrow();
+  });
+
+  it("accepts a single citation split across an inline heading", () => {
+    const head = (id: string): ProcessedWork2["rows"][number] => [
+      id.split("."),
+      new XmlNode("head", [], ["Heading"]),
+    ];
+    const rows = [row("5"), head("5"), row("5")];
+    expect(() =>
+      assertOutputInvariants(
+        {
+          rows,
+          textParts: ["Page"],
+          pages: [{ id: ["5"], rows: [0, 3] }],
+        },
+        { headingRows: new Set([1]) }
+      )
+    ).not.toThrow();
+  });
+
+  it("still rejects duplicate non-heading rows even if listed in headingRows", () => {
+    const label = (id: string): ProcessedWork2["rows"][number] => [
+      id.split("."),
+      new XmlNode("span", [["kind", "label"]], ["Label"]),
+    ];
+    const rows = [label("1.1"), row("1.2"), label("1.1")];
+    expect(() =>
+      assertOutputInvariants(
+        {
+          rows,
+          textParts: ["book", "chapter"],
+          pages: [{ id: ["1"], rows: [0, 3] }],
+        },
+        { headingRows: new Set([0, 2]) }
+      )
+    ).toThrow(/Citation 1.1 occurs twice/);
+  });
+
   it("requires a citable row", () => {
     const rows = [row("1"), row("2")];
     expect(() =>
