@@ -91,6 +91,13 @@
       "branch": "main",
       "commit": "8be54c192f45a5477ee70cd22728e3ee6a416118",
       "env": "THELATINLIBRARY_ROOT"
+    },
+    "modern-douay-rheims": {
+      "repo": "https://github.com/nkprasad12/modern-douay-rheims.git",
+      "branch": "main",
+      "commit": "03bd77710c5735b30608322a3e99ce4661cb1d0d",
+      "env": "VULGATE_RAW_PATH",
+      "file": "vulgata_clementina_verses.tsv"
     }
   }
 }

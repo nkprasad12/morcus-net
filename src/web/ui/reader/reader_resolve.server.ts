@@ -8,7 +8,10 @@ import type {
   V2PreprocessedPage,
   V2PreprocessedWork,
 } from "@/common/library/preprocess/preprocessed_types";
-import { expandRomanLawCitationAliases } from "@/common/library/section_labels";
+import {
+  expandBiblicalCitationAliases,
+  expandRomanLawCitationAliases,
+} from "@/common/library/section_labels";
 import { isRetiredFrontMatterId } from "@/web/ui/reader/reader_types.server";
 
 /** The result of resolving a page id or citation in a work. */
@@ -117,6 +120,12 @@ export function resolvePageInWork(
   if (work.citationStyle === "roman_law") {
     for (const base of Array.from(candidateNeedles)) {
       for (const alias of expandRomanLawCitationAliases(base, work.textParts)) {
+        candidateNeedles.add(alias);
+      }
+    }
+  } else if (work.citationStyle === "biblical") {
+    for (const base of Array.from(candidateNeedles)) {
+      for (const alias of expandBiblicalCitationAliases(base)) {
         candidateNeedles.add(alias);
       }
     }

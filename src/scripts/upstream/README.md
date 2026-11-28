@@ -1,6 +1,6 @@
 # Upstream data repos
 
-Morcus builds its dictionaries and library from 13 ancillary repos (`lexica`, `smithandhall`, `canonical-latinlit`, `thelatinlibrary`, `patrologia_latina-dev`, ...). Most are our forks of other projects. [`upstream_sources.lock.json`](../../../upstream_sources.lock.json) pins each one to a commit:
+Morcus builds its dictionaries and library from ancillary data repos (lexica, corpora, and editions). Most are our forks of other projects. [`upstream_sources.lock.json`](../../../upstream_sources.lock.json) pins each one to a commit:
 
 - **Prod and CI** build exactly the pinned commits, so the same morcus-net commit always builds the same data, and a data change is its own reviewable, revertable commit.
 - **Local builds** (`./morcus.sh build` / `web`) use whatever is checked out at each source's env var (`LS_PATH`, `SH_RAW_PATH`, ...), so local commits in a data repo just work. Builds warn when that differs from the pins.

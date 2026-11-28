@@ -1,5 +1,7 @@
+import { formatBiblicalBookTitle } from "@/common/library/biblical_books";
 import type { CitationStyle } from "@/common/library/library_types";
 
+export { expandBiblicalCitationAliases } from "@/common/library/biblical_aliases";
 export type { CitationStyle };
 
 /**
@@ -43,8 +45,16 @@ const NAMED_SECTION_TOKENS: ReadonlyMap<string, string> = new Map([
  */
 function parentNamedLabel(
   token: string,
-  parentToken: string | undefined
+  parentToken: string | undefined,
+  citationStyle?: CitationStyle
 ): string | undefined {
+  if (
+    citationStyle === "biblical" &&
+    parentToken?.toLowerCase() === "ps" &&
+    token.length > 0
+  ) {
+    return `Psalm ${token}`;
+  }
   if (parentToken?.toLowerCase() === "per") {
     return `Periocha ${token}`;
   }
@@ -88,9 +98,16 @@ export function formatSectionLabel(
     return "";
   }
 
-  const fromParent = parentNamedLabel(token, parentToken);
+  const fromParent = parentNamedLabel(token, parentToken, citationStyle);
   if (fromParent !== undefined) {
     return fromParent;
+  }
+
+  if (citationStyle === "biblical" && partName.toLowerCase() === "book") {
+    const bookTitle = formatBiblicalBookTitle(token);
+    if (bookTitle !== undefined) {
+      return bookTitle;
+    }
   }
 
   if (citationStyle === "roman_law") {
@@ -348,8 +365,11 @@ export function formatSectionPath(
     .filter(
       (label, i) =>
         label.length > 0 &&
-        parentNamedLabel(resolvedTokens[i + 1] ?? "", resolvedTokens[i]) ===
-          undefined
+        parentNamedLabel(
+          resolvedTokens[i + 1] ?? "",
+          resolvedTokens[i],
+          citationStyle
+        ) === undefined
     )
     .join(", ");
 }

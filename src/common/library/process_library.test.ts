@@ -1,3 +1,4 @@
+import { BIBLICAL_BOOKS } from "@/common/library/biblical_books";
 import { setupFakeHypotacticData } from "@/common/library/hypotactic_test_helper";
 import { LatinWorks } from "@/common/library/library_constants";
 import {
@@ -54,8 +55,24 @@ function setupFakePhiDir() {
 const THE_LATIN_LIBRARY_ROOT = fs.mkdtempSync("thelatinlibrary-testdata-");
 fs.mkdirSync(`${THE_LATIN_LIBRARY_ROOT}/works`);
 replaceEnvVar("THELATINLIBRARY_ROOT", "thelatinlibrary-testdata-absent");
+
+// The Clementine Vulgate comes from `vulgatePath`, as in the prod build: a
+// minimal 73-book fixture TSV here. VULGATE_RAW_PATH points nowhere, so these
+// builds fail if they read it instead.
+const VULGATE_TEST_DIR = fs.mkdtempSync("vulgate-testdata-");
+const VULGATE_TEST_TSV = `${VULGATE_TEST_DIR}/vulgata_clementina_verses.tsv`;
+fs.writeFileSync(
+  VULGATE_TEST_TSV,
+  BIBLICAL_BOOKS.map(
+    (b) => `${b.usfm} 1:1\tIn principio verbum in ${b.title}.`
+  ).join("\n") + "\n",
+  "utf8"
+);
+replaceEnvVar("VULGATE_RAW_PATH", "vulgate-testdata-absent.tsv");
+
 afterAll(() => {
   fs.rmSync(THE_LATIN_LIBRARY_ROOT, { recursive: true, force: true });
+  fs.rmSync(VULGATE_TEST_DIR, { recursive: true, force: true });
 });
 
 setupFakeHypotacticData();
@@ -80,6 +97,7 @@ describe("Library Processing", () => {
   test("stores works and pages in SQLite that load by id", async () => {
     await processLibrary({
       theLatinLibraryRoot: THE_LATIN_LIBRARY_ROOT,
+      vulgatePath: VULGATE_TEST_TSV,
       outputDir: LIB_DIR,
       corpusInputDir: CORPUS_INPUT_DIR,
       works: [DBG_PATH],
@@ -95,17 +113,22 @@ describe("Library Processing", () => {
   test("indexes works by author and name slug", async () => {
     await processLibrary({
       theLatinLibraryRoot: THE_LATIN_LIBRARY_ROOT,
+      vulgatePath: VULGATE_TEST_TSV,
       outputDir: LIB_DIR,
       corpusInputDir: CORPUS_INPUT_DIR,
       works: [DBG_PATH],
     });
     const dbg = await getV2Work("caesar/de_bello_gallico", LIB_DIR);
     expect(dbg?.id).toBe("phi0448.phi001.perseus-lat2");
+    const vulgate = await getV2Work("vulgate/biblia_sacra", LIB_DIR);
+    expect(vulgate?.id).toBe("clementine-vulgate");
+    expect(vulgate?.shortTitle).toBe("Biblia Sacra Vulgata");
   });
 
   test("returns sorted work summaries", async () => {
     await processLibrary({
       theLatinLibraryRoot: THE_LATIN_LIBRARY_ROOT,
+      vulgatePath: VULGATE_TEST_TSV,
       outputDir: LIB_DIR,
       corpusInputDir: CORPUS_INPUT_DIR,
       works: [DBG_PATH],
@@ -118,6 +141,7 @@ describe("Library Processing", () => {
       "phi0448.phi001.perseus-lat2",
       "hypotactic_Heroides_Ovid",
       "hypotactic_Metamorphoses_Ovid",
+      "clementine-vulgate",
     ]);
   });
 
@@ -125,6 +149,7 @@ describe("Library Processing", () => {
     await expect(
       processLibrary({
         theLatinLibraryRoot: THE_LATIN_LIBRARY_ROOT,
+        vulgatePath: VULGATE_TEST_TSV,
         outputDir: LIB_DIR,
         corpusInputDir: CORPUS_INPUT_DIR,
         works: ["texts/latin/perseus/data/missing.work.perseus-lat1.xml"],
@@ -197,6 +222,9 @@ const PINNED_PHASE_2B_WORKS = new Set<string>([
   "stoa0045.stoa016.perseus-lat2",
 ]);
 
+/** Non-Perseus onboarded works with pinned slugs and short titles. */
+const PINNED_NON_PERSEUS_WORKS = new Set<string>(["clementine-vulgate"]);
+
 describe("pinned slugs", () => {
   it("pin only onboarded (or Phase 2B) works", () => {
     const onboarded = new Set<string>(Object.values(LatinWorks));
@@ -204,7 +232,11 @@ describe("pinned slugs", () => {
       ...URL_NAME_BY_WORK_ID.keys(),
       ...SHORT_TITLE_BY_WORK_ID.keys(),
     ]) {
-      expect(onboarded.has(id) || PINNED_PHASE_2B_WORKS.has(id)).toBe(true);
+      expect(
+        onboarded.has(id) ||
+          PINNED_PHASE_2B_WORKS.has(id) ||
+          PINNED_NON_PERSEUS_WORKS.has(id)
+      ).toBe(true);
     }
   });
 

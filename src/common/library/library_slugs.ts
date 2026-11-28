@@ -47,6 +47,7 @@ const AUTHOR_TO_URL_LOOKUP = new Map<string, string>([
   ["Cornelius Nepos", "nepos"],
   ["Ammianus Marcellinus", "ammianus"],
   ["Pompeius Trogus", "trogus"],
+  ["Vulgata Clementina", "vulgate"],
 ]);
 
 /**
@@ -212,6 +213,8 @@ export const URL_NAME_BY_WORK_ID = new Map<string, string>([
   ["stoa0261.stoa002.perseus-lat1", "epistulae"],
   // Phase 3: Seneca's Hercules Furens (TEI title is just "Hercules", distinct from Hercules Oetaeus).
   ["phi1017.phi001.perseus-lat2", "hercules_furens"],
+  // Phase 6A: 1592 Clementine Vulgata.
+  ["clementine-vulgate", "biblia_sacra"],
 ]);
 
 /** Short display titles pinned by work id, for the same reason. */
@@ -232,6 +235,7 @@ export const SHORT_TITLE_BY_WORK_ID = new Map<string, string>([
   ["phi0845.phi002.perseus-lat3", "Res Rustica"],
   ["stoa0261.stoa002.perseus-lat1", "Epistulae"],
   ["phi1017.phi001.perseus-lat2", "Hercules Furens"],
+  ["clementine-vulgate", "Biblia Sacra Vulgata"],
 ]);
 
 /** The short display title override for a work, if one is configured. */

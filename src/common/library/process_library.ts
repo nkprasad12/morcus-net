@@ -30,6 +30,7 @@ import {
   type ProcessedWork2,
   type TranslationInfo,
 } from "@/common/library/library_types";
+import { processClementineVulgate } from "@/common/library/process_clementine_vulgate";
 import { processHypotactic } from "@/common/library/process_hypotactic";
 import { processPhiJson } from "@/common/library/process_phi_json";
 import { processTheLatinLibrary } from "@/common/library/process_thelatinlibrary";
@@ -273,6 +274,7 @@ export async function processLibrary({
   shouldBuildCorpus = false,
   corpusInputDir = LIB_CORPUS_INPUT_DIR,
   theLatinLibraryRoot,
+  vulgatePath,
 }: {
   outputDir?: string;
   works?: string[];
@@ -283,6 +285,11 @@ export async function processLibrary({
    * its clone of the pinned commit; otherwise `THELATINLIBRARY_ROOT`.
    */
   theLatinLibraryRoot?: string;
+  /**
+   * Path to `vulgata_clementina_verses.tsv`. The prod build passes its clone
+   * of the pinned commit; otherwise `VULGATE_RAW_PATH`.
+   */
+  vulgatePath?: string;
 } = {}) {
   fs.rmSync(corpusInputDir, { recursive: true, force: true });
   fs.mkdirSync(corpusInputDir, { recursive: true });
@@ -302,6 +309,7 @@ export async function processLibrary({
   processPhiJson().forEach(processGenericWork);
   processHypotactic().forEach(processGenericWork);
   processTheLatinLibrary(theLatinLibraryRoot).forEach(processGenericWork);
+  processGenericWork(processClementineVulgate(vulgatePath));
 
   allWorkIds.push(
     ...preprocessPerseusWorks(works, {

@@ -474,14 +474,17 @@ export class ReaderTocController extends BaseController {
     if (targetItem) {
       const pageId = targetItem.dataset.pageId ?? "";
       const baseHref = (targetItem.getAttribute("href") ?? "#").split("#")[0];
-      const isSubPageJump =
-        Boolean(pageId) &&
-        query.toLowerCase().startsWith(pageId.toLowerCase() + ".");
       targetItem.setAttribute(
         "href",
-        isSubPageJump ? `${baseHref}#sec-${query}` : baseHref
+        pageId && query.toLowerCase().startsWith(pageId.toLowerCase() + ".")
+          ? `${baseHref}#sec-${pageId}${query.slice(pageId.length)}`
+          : baseHref
       );
       targetItem.click();
+    } else if (query && !this.#getVisibleItems().length) {
+      // Unmatched query (empty state: "No matching sections — press Enter to jump"):
+      // submit the GET ?jump=... form so the server resolves aliases (e.g. "John 3:16").
+      this.searchInput?.form?.submit();
     }
   }
 

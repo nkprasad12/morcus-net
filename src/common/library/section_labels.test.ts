@@ -1,6 +1,7 @@
 import {
   compactRomanLawTokens,
   elideRomanLawTitleZero,
+  expandBiblicalCitationAliases,
   expandRomanLawCitationAliases,
   expandRomanLawCompactPrTokens,
   formatCitationId,
@@ -215,5 +216,99 @@ describe("citationStyle: roman_law", () => {
     expect(expandRomanLawCitationAliases("1.1.1pr", DIGEST_PARTS)).toEqual(
       expect.arrayContaining(["1.1.1pr", "1.1.1.pr"])
     );
+  });
+});
+
+describe("citationStyle: biblical", () => {
+  const BIBLE_PARTS = ["book", "chapter", "verse"];
+
+  test("formats book titles without 'Book ' prefix and drops 'Psalmi, ' for Psalms", () => {
+    expect(formatSectionLabel("book", "Gen", undefined, "biblical")).toBe(
+      "Genesis"
+    );
+    expect(formatSectionLabel("book", "1Rg", undefined, "biblical")).toBe(
+      "I Regum (I Samuelis)"
+    );
+    expect(formatSectionLabel("book", "Ps", undefined, "biblical")).toBe(
+      "Psalmi"
+    );
+    expect(formatSectionLabel("chapter", "22", "Ps", "biblical")).toBe(
+      "Psalm 22"
+    );
+    expect(formatSectionLabel("chapter", "1", "Gen", "biblical")).toBe(
+      "Chapter 1"
+    );
+    expect(formatSectionPath(BIBLE_PARTS, ["Gen", "1"], "biblical")).toBe(
+      "Genesis, Chapter 1"
+    );
+    expect(formatSectionPath(BIBLE_PARTS, ["Ps", "22"], "biblical")).toBe(
+      "Psalm 22"
+    );
+    expect(formatSectionPath(BIBLE_PARTS, ["Ps", "22", "1"], "biblical")).toBe(
+      "Psalm 22, Verse 1"
+    );
+    expect(formatSectionPath(["book"], ["Ps"], "biblical")).toBe("Psalmi");
+  });
+
+  test("expands biblical citation aliases with canonical book casing and disambiguation", () => {
+    const cases: [string, string[]][] = [
+      ["gen.1.5", ["Gen.1.5"]],
+      ["1cor.13.4", ["1Cor.13.4"]],
+      ["1 Cor 13:4", ["1Cor.13.4"]],
+      ["I Cor 13:4", ["1Cor.13.4"]],
+      ["PS 22", ["Ps.22"]],
+      ["Ps 22:1", ["Ps.22.1"]],
+      ["Psalm 22:1", ["Ps.22.1"]],
+      ["John 3:16", ["Io.3.16"]],
+      ["JHN 3:16", ["Io.3.16"]],
+      ["Rev 22:21", ["Apoc.22.21"]],
+      ["Phlm 5", ["Phlm.1.5"]],
+      ["Phlm 1:5", ["Phlm.1.5"]],
+      ["Jude 9", ["Iud.1.9"]],
+      ["John", ["Io.1"]],
+      ["Io", ["Io.1"]],
+      ["Ps", ["Ps.1"]],
+      ["1 Kings 8:41", ["3Rg.8.41"]],
+      ["2 Kings 2:11", ["4Rg.2.11"]],
+      ["1 Samuel 17:4", ["1Rg.17.4"]],
+      ["II Sam 11:2", ["2Rg.11.2"]],
+      ["Ezra 1:1", ["1Esd.1.1"]],
+      ["Nehemiah 2:1", ["2Esd.2.1"]],
+      ["Ez 37:1", ["Ez.37.1"]],
+      ["Ezek 37:1", ["Ez.37.1"]],
+      ["Song of Songs 2:1", ["Cant.2.1"]],
+      // Clementine/Douay + Nova Vulgata abbreviations (R3):
+      ["Eccli 2:1", ["Sir.2.1"]],
+      ["Matth 5:3", ["Mt.5.3"]],
+      ["Marc 1:1", ["Mc.1.1"]],
+      ["Luc 2:1", ["Lc.2.1"]],
+      ["Joan 3:16", ["Io.3.16"]],
+      ["1 Joan 5:7", ["1Io.5.7"]],
+      ["2 Petr 1:4", ["2Pt.1.4"]],
+      ["Hebr 11:1", ["Heb.11.1"]],
+      ["Judic 4:4", ["Idc.4.4"]],
+      ["Levit 19:18", ["Lev.19.18"]],
+      ["Thren 3:22", ["Lam.3.22"]],
+      ["Rt 1:16", ["Ruth.1.16"]],
+      ["Ne 2:1", ["2Esd.2.1"]],
+      ["Eccle 3:1", ["Eccl.3.1"]],
+      ["Zac 9:9", ["Zach.9.9"]],
+      ["1Mc 1:1", ["1Mac.1.1"]],
+      ["2Mc 7:1", ["2Mac.7.1"]],
+      // Comma separators, verse ranges, and 2-part clamping (R4):
+      ["Io 3,16", ["Io.3.16"]],
+      ["Gn 1,1", ["Gen.1.1"]],
+      ["Io 3:16-18", ["Io.3.16"]],
+      ["Io 3,16–18", ["Io.3.16"]],
+      ["Mt 5 3 4", ["Mt.5.3"]],
+      // Intentionally omitted ambiguous aliases:
+      ["1 Esdras 1:1", []],
+      ["Jo 3:16", []],
+      // Bare numeric input stays unexpanded so TOC prefix filtering works:
+      ["1", []],
+    ];
+    for (const [input, expected] of cases) {
+      expect(expandBiblicalCitationAliases(input)).toEqual(expected);
+    }
   });
 });

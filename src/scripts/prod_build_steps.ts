@@ -32,6 +32,7 @@ const CANONICAL_LATINLIT_DIR = "canonical-latinlit";
 // The directories `cloneRepo` creates for these pinned upstreams.
 const THELATINLIBRARY_DIR = "TheLatinLibrary";
 const PATROLOGIA_LATINA_DIR = "patrologia_latina-dev";
+const VULGATE_TSV_PATH = "modern-douay-rheims/vulgata_clementina_verses.tsv";
 
 const SETUP_DIRS: StepConfig = {
   operation: () => createCleanDir(LIB_DEFAULT_DIR).then(() => {}),
@@ -93,6 +94,7 @@ const PROCESS_LAT_LIB: StepConfig = {
         (resource) => `${CANONICAL_LATINLIT_DIR}/${resource}`
       ),
       theLatinLibraryRoot: THELATINLIBRARY_DIR,
+      vulgatePath: VULGATE_TSV_PATH,
       shouldBuildCorpus: true,
     }),
   label: "Latin library processing",
@@ -102,6 +104,7 @@ const PROCESS_LAT_LIB: StepConfig = {
       upstreamSource("hypotactic"),
       upstreamSource("phi-public-domain-json"),
       upstreamSource("thelatinlibrary"),
+      upstreamSource("modern-douay-rheims"),
     ],
   },
 };

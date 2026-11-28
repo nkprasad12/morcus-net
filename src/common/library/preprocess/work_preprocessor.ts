@@ -1002,7 +1002,7 @@ export function preprocessWorkToV2(
         ? "Hypotactic Latin Metron (Public / Educational)"
         : work.info.attribution === "theLatinLibrary"
         ? "Presented as public domain by The Latin Library"
-        : "Public Domain",
+        : work.info.licence ?? "Public Domain",
     sourceRepo: work.info.sourceRef?.[0],
     textParts,
     paginationDepth,

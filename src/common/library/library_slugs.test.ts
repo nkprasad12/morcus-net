@@ -1,7 +1,10 @@
 import {
   authorCodeFromSlug,
   RETIRED_AUTHOR_SLUGS,
+  shortWorkTitle,
+  toWorkCorpusCode,
   urlifyAuthor,
+  urlifyWork,
 } from "@/common/library/library_slugs";
 
 describe("authorCodeFromSlug", () => {
@@ -10,6 +13,7 @@ describe("authorCodeFromSlug", () => {
     ["pliny_elder", "PlinyElder"],
     ["historia_augusta", "HistoriaAugusta"],
     ["pseudo-caesar", "PseudoCaesar"],
+    ["vulgate", "Vulgate"],
   ])("maps %s to %s", (slug, code) => {
     expect(authorCodeFromSlug(slug)).toBe(code);
   });
@@ -21,8 +25,25 @@ describe("urlifyAuthor", () => {
     ["Seneca the Elder", "seneca_elder"],
     ["Seneca, Lucius Annaeus", "seneca_younger"],
     ["Minucius Felix", "minucius_felix"],
+    ["Vulgata Clementina", "vulgate"],
   ])("maps %s to %s", (author, slug) => {
     expect(urlifyAuthor(author)).toBe(slug);
+  });
+});
+
+describe("Clementine Vulgate slugs and titles", () => {
+  const workId = "clementine-vulgate";
+  const rawTitle = "Biblia Sacra Vulgata (Clementina, 1592)";
+
+  it("pins urlifyAuthor, urlifyWork, shortWorkTitle, and corpus codes", () => {
+    expect(urlifyAuthor("Vulgata Clementina")).toBe("vulgate");
+    expect(urlifyWork(workId, rawTitle)).toBe("biblia_sacra");
+    expect(shortWorkTitle(workId, rawTitle)).toBe("Biblia Sacra Vulgata");
+    expect(
+      `${authorCodeFromSlug(
+        urlifyAuthor("Vulgata Clementina")
+      )}/${toWorkCorpusCode(workId, rawTitle)}`
+    ).toBe("Vulgate/BibliaSacra");
   });
 });
 

@@ -26,8 +26,15 @@ export type DocumentAttribution =
  *     local gutter `1pr`), while accepting both `1.1.1pr` and `1.1.1.pr` on lookup.
  *   - Jurist inscriptions (`Ulpianus 1 inst.`) appear once per *lex* in small caps
  *     with `kind="editorial"` (`data-no-tokenize="true"`).
+ * - `"biblical"`: Clementine Vulgate conventions (`["book", "chapter", "verse"]`):
+ *   - Book tokens (`Gen`, `1Cor`, `Io`, `Apoc`, ...) display as full Clementine
+ *     Latin titles without a `"Book "` prefix (`Genesis, Chapter 1`).
+ *   - Psalms (`Ps`) use Vulgate/Gallican numbering and display as `"Psalm <N>"`
+ *     without a redundant `"Psalmi, "` prefix.
+ *   - Jump/lookup accepts Latin, English, and USFM book names/abbreviations
+ *     (e.g. `John 3:16` -> `Io.3.16`, `1 Cor 13:4` -> `1Cor.13.4`, `Phlm 5` -> `Phlm.1.5`).
  */
-export type CitationStyle = "default" | "roman_law";
+export type CitationStyle = "default" | "roman_law" | "biblical";
 
 export interface DocumentInfo {
   title: string;

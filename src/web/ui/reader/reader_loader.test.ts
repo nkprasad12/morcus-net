@@ -4,7 +4,10 @@ import {
 } from "@/common/library/library_constants";
 import type { V2PreprocessedWork } from "@/common/library/preprocess/preprocessed_types";
 import { preprocessWorkToV2 } from "@/common/library/preprocess/work_preprocessor";
+import { BIBLICAL_BOOKS } from "@/common/library/biblical_books";
+import { convertClementineVulgate } from "@/common/library/process_clementine_vulgate";
 import { convertTheLatinLibraryWork } from "@/common/library/process_thelatinlibrary";
+import { getDifferentialCitationLabel } from "@/web/ui/reader/reader_types.server";
 import {
   getV2Work,
   LEGACY_AUTHOR_SLUGS,
@@ -424,5 +427,113 @@ describe("resolvePageInWork sectionId", () => {
     expect(resolvePageInWork(work, "150").sectionId).toBe("41.150");
     expect(resolvePageInWork(work, "41.150").sectionId).toBe("41.150");
     expect(resolvePageInWork(work, "41").sectionId).toBeUndefined();
+  });
+
+  test("resolves biblical citations with canonical casing, aliases, and single-chapter shorthand", () => {
+    const overrides = new Map<string, string[]>([
+      [
+        "GEN",
+        [
+          "GEN 1:1\tIn principio creavit Deus cælum et terram.",
+          "GEN 1:5\tAppellavitque lucem Diem.",
+        ],
+      ],
+      [
+        "1KI",
+        [
+          "1KI 1:1\tEt rex David senuerat.",
+          "1KI 2:1\tAppropinquaverunt autem dies David.",
+          "1KI 3:1\tConfirmatum est igitur regnum.",
+          "1KI 4:1\tErat autem rex Salomon.",
+          "1KI 5:1\tMisit quoque Hiram.",
+          "1KI 6:1\tFactum est igitur.",
+          "1KI 7:1\tDomum autem suam ædificavit.",
+          "1KI 8:1\tTunc congregati sunt.",
+          "1KI 8:41\tInsuper et alienigena.",
+        ],
+      ],
+      [
+        "PSA",
+        Array.from(
+          { length: 22 },
+          (_, idx) => `PSA ${idx + 1}:1\tPsalmus ${idx + 1}.`
+        ),
+      ],
+      [
+        "JHN",
+        [
+          "JHN 1:1\tIn principio erat Verbum.",
+          "JHN 2:1\tEt die tertia nuptiæ factæ sunt.",
+          "JHN 3:1\tErat autem homo ex pharisæis.",
+          "JHN 3:16\tSic enim Deus dilexit mundum.",
+        ],
+      ],
+      [
+        "1CO",
+        Array.from({ length: 13 }, (_, idx) =>
+          idx === 12
+            ? "1CO 13:1\tSi linguis hominum loquar.\n1CO 13:4\tCaritas patiens est."
+            : `1CO ${idx + 1}:1\tCaput ${idx + 1}.`
+        ).flatMap((s) => s.split("\n")),
+      ],
+      [
+        "PHM",
+        [
+          "PHM 1:1\tPaulus vinctus Christi Jesu.",
+          "PHM 1:5\tAudiens caritatem tuam.",
+        ],
+      ],
+    ]);
+    const tsv =
+      BIBLICAL_BOOKS.flatMap(
+        (b) => overrides.get(b.usfm) ?? [`${b.usfm} 1:1\tVerbum in ${b.title}.`]
+      ).join("\n") + "\n";
+
+    const processed = convertClementineVulgate(tsv);
+    const vulgate = preprocessWorkToV2(processed, {
+      author: "Vulgata Clementina",
+      name: "Biblia Sacra Vulgata",
+      id: "clementine-vulgate",
+      urlAuthor: "vulgate",
+      urlName: "biblia_sacra",
+      attribution: "publicDomain",
+    });
+
+    const sectionCases: [string, string, string | undefined][] = [
+      ["gen.1.5", "Gen.1", "Gen.1.5"],
+      ["1cor.13.4", "1Cor.13", "1Cor.13.4"],
+      ["PS 22", "Ps.22", undefined],
+      ["John 3:16", "Io.3", "Io.3.16"],
+      ["Phlm 5", "Phlm.1", "Phlm.1.5"],
+      ["1 Kings 8:41", "3Rg.8", "3Rg.8.41"],
+      ["John", "Io.1", undefined],
+      ["Io", "Io.1", undefined],
+    ];
+    for (const [query, expectedPageId, expectedSectionId] of sectionCases) {
+      const resolved = resolvePageInWork(vulgate, query);
+      expect(resolved.matched).toBe(true);
+      const pageId = Array.isArray(resolved.page.id)
+        ? resolved.page.id.join(".")
+        : resolved.page.id;
+      expect(pageId).toBe(expectedPageId);
+      expect(resolved.sectionId).toBe(expectedSectionId);
+    }
+
+    expect(
+      getDifferentialCitationLabel(
+        ["Gen", "50"],
+        ["Ex", "1"],
+        vulgate.textParts,
+        vulgate.citationStyle
+      )
+    ).toBe("Exodus");
+    expect(
+      getDifferentialCitationLabel(
+        ["Ps", "21"],
+        ["Ps", "22"],
+        vulgate.textParts,
+        vulgate.citationStyle
+      )
+    ).toBe("Psalm 22");
   });
 });

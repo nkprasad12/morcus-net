@@ -173,7 +173,12 @@ function renderReaderPagerLink(
   const page = dir === "prev" ? ctx.prevPage : ctx.nextPage;
   const pageUrl = buildReaderPageUrl(work, page, { query });
   const label = page
-    ? getDifferentialCitationLabel(activePage.id, page.id, work.textParts)
+    ? getDifferentialCitationLabel(
+        activePage.id,
+        page.id,
+        work.textParts,
+        work.citationStyle
+      )
     : dir === "prev"
     ? "Previous"
     : "Next";
@@ -246,10 +251,20 @@ function renderReaderTextCard(ctx: ReaderRenderContext): string {
   const prevPageUrl = buildReaderPageUrl(work, prevPage, { query });
   const nextPageUrl = buildReaderPageUrl(work, nextPage, { query });
   const prevLabel = prevPage
-    ? getDifferentialCitationLabel(activePage.id, prevPage.id, work.textParts)
+    ? getDifferentialCitationLabel(
+        activePage.id,
+        prevPage.id,
+        work.textParts,
+        work.citationStyle
+      )
     : "";
   const nextLabel = nextPage
-    ? getDifferentialCitationLabel(activePage.id, nextPage.id, work.textParts)
+    ? getDifferentialCitationLabel(
+        activePage.id,
+        nextPage.id,
+        work.textParts,
+        work.citationStyle
+      )
     : "";
 
   return ssr`<div class="reader-text-card" ${slotAttr("text")}>

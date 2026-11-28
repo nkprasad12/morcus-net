@@ -5,7 +5,10 @@
  * poem.line, book.line, act.scene.line).
  */
 
-import { formatSectionLabel } from "@/common/library/section_labels";
+import {
+  type CitationStyle,
+  formatSectionLabel,
+} from "@/common/library/section_labels";
 
 /**
  * Citation ID tuple representing hierarchical address coordinates (e.g. ["1", "1", "2"]).
@@ -49,7 +52,8 @@ export function isRetiredFrontMatterId(id: string): boolean {
 export function getDifferentialCitationLabel(
   currPageId: CitationId | string,
   targetPageId: CitationId | string,
-  textParts: string[]
+  textParts: string[],
+  citationStyle?: CitationStyle
 ): string {
   const currArr = Array.isArray(currPageId)
     ? currPageId
@@ -71,5 +75,10 @@ export function getDifferentialCitationLabel(
   }
   const partName = textParts[diffIdx] ?? `Section`;
   const value = targetArr[diffIdx] ?? "";
-  return formatSectionLabel(partName, value, targetArr[diffIdx - 1]);
+  return formatSectionLabel(
+    partName,
+    value,
+    targetArr[diffIdx - 1],
+    citationStyle
+  );
 }

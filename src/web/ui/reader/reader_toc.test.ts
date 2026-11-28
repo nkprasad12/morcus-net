@@ -8,11 +8,12 @@ import { preRenderTocItemsHtml } from "@/web/ui/reader/reader_toc.server";
 import {
   escapeTocText,
   renderPageListTocDrawerHtml,
+  renderTocDrawerHtml,
   renderTocItemHtml,
   renderTocTriggerHtml,
 } from "@/web/ui/reader/reader_toc.common";
 import * as he from "he";
-import { html } from "@/web/ui/core/dom/html.common";
+import { html, raw } from "@/web/ui/core/dom/html.common";
 
 describe("ReaderTocController", () => {
   let container: HTMLDivElement;
@@ -737,7 +738,7 @@ describe("ReaderTocController", () => {
       controller.dispose();
     });
 
-    test("Enter on unmatched or ambiguous multi-group query does not submit form or jump until ArrowDown selects an item", () => {
+    test("Enter on unmatched query submits form to server; ambiguous multi-group query waits for ArrowDown", () => {
       document.body.innerHTML = "";
       const root = createComprehensiveTocFixture("2.4");
       const controller = connectController({ root });
@@ -746,7 +747,7 @@ describe("ReaderTocController", () => {
       const submitSpy = jest.spyOn(form, "submit").mockImplementation(() => {});
       controller.open();
 
-      // 1. Unmatched query "999" shows empty state, selects nothing, and Enter does not submit form
+      // 1. Unmatched query "999" shows empty state and submits the GET ?jump=... form on Enter
       searchInput.value = "999";
       searchInput.dispatchEvent(new Event("input", { bubbles: true }));
       expect(getVisiblePageIds(root)).toEqual([]);
@@ -760,14 +761,14 @@ describe("ReaderTocController", () => {
           cancelable: true,
         })
       );
-      expect(submitSpy).not.toHaveBeenCalled();
-      expect(controller.isOpen()).toBe(true);
+      expect(submitSpy).toHaveBeenCalledTimes(1);
 
-      // Direct form submit event is also prevented in JS mode
+      // Direct form submit event delegates through #executeSelectedOrJump -> form.submit()
       const submitEv = new Event("submit", { bubbles: true, cancelable: true });
       form.dispatchEvent(submitEv);
       expect(submitEv.defaultPrevented).toBe(true);
-      expect(submitSpy).not.toHaveBeenCalled();
+      expect(submitSpy).toHaveBeenCalledTimes(2);
+      submitSpy.mockClear();
 
       // 2. Ambiguous multi-book query "Chapter 1" leaves selection null on input; Enter is a no-op until ArrowDown selects an item
       searchInput.value = "Chapter 1";
@@ -1047,6 +1048,114 @@ describe("reader_toc.common", () => {
 
     controller.close();
     expect(controller.isOpen()).toBe(false);
+    controller.dispose();
+  });
+
+  test("biblical TOC drawer live-filters Latin titles/IDs and submits unmatched aliases to server", () => {
+    const pages = [
+      { id: ["Gen", "1"] },
+      { id: ["Gen", "2"] },
+      { id: ["Ps", "22"] },
+      { id: ["Io", "1"] },
+      { id: ["Io", "3"] },
+      { id: ["1Cor", "13"] },
+    ].map((p) => ({
+      id: p.id,
+      title: "",
+      sectionCount: 1,
+      citationRange: [p.id.join("."), p.id.join(".")] as [string, string],
+      singleHtml: "",
+    }));
+
+    const itemsHtml = preRenderTocItemsHtml({
+      work: {
+        urlAuthor: "vulgate",
+        urlName: "biblia_sacra",
+        textParts: ["book", "chapter", "verse"],
+        citationStyle: "biblical",
+        pages,
+      },
+    });
+    expect(itemsHtml).toContain(
+      '<span class="reader-toc-group-label">Genesis</span>'
+    );
+    expect(itemsHtml).toContain(
+      '<span class="reader-toc-item-title">Psalm 22</span>'
+    );
+
+    document.body.innerHTML = renderTocDrawerHtml({
+      formAction: "/work/vulgate/biblia_sacra/Gen.1",
+      exampleId: "Gen.1",
+      itemsHtml: html`${raw(itemsHtml)}`,
+      footer: { href: "/library", label: "Return to Library Catalog" },
+    });
+
+    const drawer =
+      document.querySelector<HTMLDialogElement>("#reader-toc-drawer")!;
+    expect(drawer.hasAttribute("data-citation-style")).toBe(false);
+
+    const controller = new ReaderTocController({ root: document.body });
+    controller.connect();
+    const searchInput = controller.searchInput!;
+    const form = searchInput.form!;
+    const submitSpy = jest.spyOn(form, "submit").mockImplementation(() => {});
+    const anchorFor = (pageId: string) =>
+      drawer.querySelector<HTMLAnchorElement>(`[data-page-id="${pageId}"]`)!;
+    const visibleIds = () =>
+      Array.from(drawer.querySelectorAll<HTMLAnchorElement>(".reader-toc-item"))
+        .filter((el) => !el.hidden)
+        .map((el) => el.dataset.pageId);
+    for (const a of drawer.querySelectorAll<HTMLAnchorElement>(
+      ".reader-toc-item"
+    )) {
+      a.addEventListener("click", (e) => e.preventDefault());
+    }
+
+    const enterQuery = (q: string) => {
+      searchInput.value = q;
+      searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+      searchInput.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      );
+    };
+
+    // (a) Latin book names & canonical IDs live-filter and preserve canonical anchor casing
+    controller.applyFilter("Genesis");
+    expect(visibleIds()).toEqual(["Gen.1", "Gen.2"]);
+
+    controller.applyFilter("Io.3");
+    expect(visibleIds()).toEqual(["Io.3"]);
+
+    enterQuery("gen.1.5");
+    expect(anchorFor("Gen.1").getAttribute("href")).toBe(
+      "/work/vulgate/biblia_sacra/Gen.1#sec-Gen.1.5"
+    );
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    enterQuery("1cor.13.4");
+    expect(anchorFor("1Cor.13").getAttribute("href")).toBe(
+      "/work/vulgate/biblia_sacra/1Cor.13#sec-1Cor.13.4"
+    );
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    // (b) Unmatched English / shorthand aliases fall back to GET ?jump=... form submission
+    enterQuery("John 3:16");
+    expect(visibleIds()).toEqual([]);
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+
+    searchInput.value = "1 Kings 8:41";
+    searchInput.dispatchEvent(new Event("input", { bubbles: true }));
+    form.dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true })
+    );
+    expect(submitSpy).toHaveBeenCalledTimes(2);
+
+    // (c) Empty / whitespace-only query never submits the form
+    submitSpy.mockClear();
+    enterQuery("   ");
+    expect(submitSpy).not.toHaveBeenCalled();
+
+    submitSpy.mockRestore();
     controller.dispose();
   });
 });
