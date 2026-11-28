@@ -7,10 +7,18 @@ import { MorceusTables } from "@/morceus/cruncher_tables";
 import {
   StepConfig,
   TS_NODE,
+  runChildArgvStep,
   runCommand,
-  runPipeline,
+  runSequentialSteps,
+  runStep,
   shellStep,
 } from "@/scripts/script_utils";
+import { resolveConcurrency, runDag } from "@/scripts/dag_runner";
+import {
+  BUILD_STEP_IDS,
+  BuildStepInput,
+  wireBuildDagSteps,
+} from "@/scripts/build_dag_steps";
 import { writeCommitId } from "@/scripts/write_source_version";
 import { warnOnUpstreamDrift } from "@/scripts/upstream/clones";
 import { UPSTREAM_ACTIONS, runUpstreamCli } from "@/scripts/upstream/cli";
@@ -21,8 +29,10 @@ import {
 import { DEV_SERVER_ENV } from "@/web/ui/core/server/build_version.server";
 import { buildCompletionsDb } from "@/web/ui/dict/search/completions_db.server";
 import { ArgumentParser, type ArgumentOptions } from "argparse";
+import chalk from "chalk";
 import { ChildProcess, execFileSync, execSync, spawn } from "child_process";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 const WEB_SERVER = "web";
@@ -718,33 +728,41 @@ function spawnChild(command: string[], env?: NodeJS.ProcessEnv): ChildProcess {
 }
 
 function buildBundle(args: any): Promise<boolean> {
-  return runPipeline([
+  const executor = args.bun ? ["bun"] : TS_NODE;
+  const minify = args.minify === true;
+  const buildCommand = executor.concat([
+    "src/bundler/client.rsbuild.ts",
+    ...(minify ? ["--minify"] : []),
+  ]);
+  return runSequentialSteps([
     { operation: writeCommitId, label: "writeCommitId" },
-    v2BundleConfig(args, undefined, args.minify === true),
+    {
+      operation: () => shellStep(buildCommand.join(" ")),
+      label: "Building UI V2 assets",
+    },
   ]);
 }
 
-function v2BundleConfig(
-  args: any,
-  priority?: number,
-  minify: boolean = true
-): StepConfig {
+function v2BundleDagStep(args: any, minify: boolean = true): BuildStepInput {
   const executor = args.bun ? ["bun"] : TS_NODE;
   const buildCommand = executor.concat([
     "src/bundler/client.rsbuild.ts",
     ...(minify ? ["--minify"] : []),
   ]);
+  const label = "Building UI V2 assets";
   return {
-    operation: () => shellStep(buildCommand.join(" ")),
-    label: "Building UI V2 assets",
-    priority,
+    id: BUILD_STEP_IDS.MAKE_V2_BUNDLE,
+    label,
+    run: (signal) => runChildArgvStep(label, buildCommand, undefined, signal),
   };
 }
 
-function artifactConfig(args: any): StepConfig[] {
-  const setupSteps: StepConfig[] = [];
-  const childEnv = { ...process.env };
-  childEnv.NODE_ENV = "production";
+function artifactDagSteps(args: any): BuildStepInput[] {
+  const setupSteps: BuildStepInput[] = [];
+  const baseEnv: Record<string, string | undefined> = {
+    ...process.env,
+    NODE_ENV: "production",
+  };
   let baseCommand = [...TS_NODE];
   if (args.bun === true) {
     baseCommand = ["bun"];
@@ -774,41 +792,49 @@ function artifactConfig(args: any): StepConfig[] {
     envVar("MORCEUS_TABLES_PATH", "unsafe") ?? DEFAULT_MORCEUS_TABLES_PATH;
   if (args.morceus_tables === true || !fs.existsSync(tablesPath)) {
     setupSteps.push({
-      operation: () => MorceusTables.save(undefined, tablesPath),
+      id: BUILD_STEP_IDS.SAVE_TABLES,
       label: "Saving Morceus tables",
-      priority: 2,
+      run: () =>
+        runStep({
+          operation: () => MorceusTables.save(undefined, tablesPath),
+          label: "Saving Morceus tables",
+        }),
     });
   }
   if (args.build_sh === true) {
     const command = baseCommand.concat(["src/scripts/process_sh.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" ")),
+      id: BUILD_STEP_IDS.MAKE_SH,
       label: "Processing SH",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing SH", command, baseEnv, signal),
     });
   }
   if (args.build_ra === true) {
     const command = baseCommand.concat(["src/scripts/process_ra.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_RA,
       label: "Processing RA",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing RA", command, baseEnv, signal),
     });
   }
   if (args.build_georges === true) {
     const command = baseCommand.concat(["src/scripts/process_grg.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_GEORGES,
       label: "Processing Georges",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing Georges", command, baseEnv, signal),
     });
   }
   if (args.build_pozo === true) {
     const command = baseCommand.concat(["src/scripts/process_pozo.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_POZO,
       label: "Processing Pozo",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing Pozo", command, baseEnv, signal),
     });
   }
   if (args.build_gesner === true) {
@@ -816,9 +842,10 @@ function artifactConfig(args: any): StepConfig[] {
       "src/scripts/process_gesner_script.ts",
     ]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_GESNER,
       label: "Processing Gesner",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing Gesner", command, baseEnv, signal),
     });
   }
   if (args.build_forcellini === true) {
@@ -826,25 +853,28 @@ function artifactConfig(args: any): StepConfig[] {
       "src/scripts/process_forcellini_script.ts",
     ]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_FORCELLINI,
       label: "Processing Forcellini",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing Forcellini", command, baseEnv, signal),
     });
   }
   if (args.build_ls === true) {
     const command = baseCommand.concat(["src/scripts/process_ls.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_LS,
       label: "Processing LS",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing LS", command, baseEnv, signal),
     });
   }
   if (args.build_gaffiot === true) {
     const command = baseCommand.concat(["src/scripts/process_gaf_cli.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.MAKE_GAF,
       label: "Processing Gaffiot",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep("Processing Gaffiot", command, baseEnv, signal),
     });
   }
   if (
@@ -858,9 +888,13 @@ function artifactConfig(args: any): StepConfig[] {
     args.build_gaffiot === true
   ) {
     setupSteps.push({
-      operation: () => buildCompletionsDb(),
+      id: BUILD_STEP_IDS.MAKE_COMPLETIONS_DB,
       label: "Building dictionary completions DB",
-      priority: 3,
+      run: () =>
+        runStep({
+          operation: () => buildCompletionsDb(),
+          label: "Building dictionary completions DB",
+        }),
     });
   }
   const DATA_FLAGS = [
@@ -883,39 +917,57 @@ function artifactConfig(args: any): StepConfig[] {
       "src/scripts/build_experimental_texts_catalog.ts",
     ]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.BUILD_EXPERIMENTAL_TEXTS_CATALOG,
       label: "Building Experimental Texts catalog",
-      priority: 2,
+      run: (signal) =>
+        runChildArgvStep(
+          "Building Experimental Texts catalog",
+          command,
+          baseEnv,
+          signal
+        ),
     });
   }
   if (args.build_latin_library === true) {
-    if (args.build_corpus === true) {
-      childEnv.BUILD_CORPUS = "1";
-    }
+    const latLibEnv =
+      args.build_corpus === true ? { ...baseEnv, BUILD_CORPUS: "1" } : baseEnv;
     const command = baseCommand.concat(["src/scripts/process_lat_lib.ts"]);
     setupSteps.push({
-      operation: () => shellStep(command.join(" "), childEnv),
+      id: BUILD_STEP_IDS.PROCESS_LAT_LIB,
       label: "Building Latin library",
-      // This needs to be done after saving the morceus tables,
-      // because the Rust corpus implementation needs them.
-      priority: 3,
+      run: (signal) =>
+        runChildArgvStep("Building Latin library", command, latLibEnv, signal),
     });
   }
   return setupSteps;
 }
 
+function runBuildDag(steps: readonly BuildStepInput[]): Promise<boolean> {
+  const wired = wireBuildDagSteps(steps);
+  const concurrency = resolveConcurrency(
+    process.env.BUILD_CONCURRENCY,
+    os.cpus().length
+  );
+  if (wired.length > 1) {
+    console.log(
+      chalk.blue(
+        `Running build DAG (${wired.length} steps, concurrency=${concurrency})`
+      )
+    );
+  }
+  return runDag(wired, { concurrency });
+}
+
 function buildArtifacts(args: any): Promise<boolean> {
-  return runPipeline([v2BundleConfig(args, 1), ...artifactConfig(args)], {
-    parallel: true,
-  });
+  return runBuildDag([v2BundleDagStep(args), ...artifactDagSteps(args)]);
 }
 
 async function setupAndStartWebServer(args: any) {
-  const setupSteps: StepConfig[] = [];
   writeCommitId();
-  setupSteps.push(v2BundleConfig(args, 1));
-  setupSteps.push(...artifactConfig(args));
-  const setupSuccess = await runPipeline(setupSteps, { parallel: true });
+  const setupSuccess = await runBuildDag([
+    v2BundleDagStep(args),
+    ...artifactDagSteps(args),
+  ]);
   if (!setupSuccess) {
     return false;
   }
@@ -955,14 +1007,13 @@ function startWebServer(args: any) {
 
 async function startLsEditor() {
   const editorRoot = "src/common/lewis_and_short/editor";
-  const steps: StepConfig[] = [
-    {
+  assert(
+    await runStep({
       operation: () =>
         shellStep(`${TS_NODE.join(" ")} ${editorRoot}/editor.esbuild.ts`),
       label: "Building bundle",
-    },
-  ];
-  assert(await runPipeline(steps));
+    })
+  );
   void runCommand(`${TS_NODE.join(" ")} ${editorRoot}/ls_interactive.ts`);
 }
 
@@ -1124,7 +1175,7 @@ async function runE2eTests(args: any) {
     },
     label: isVisual ? "Running visual regression tests" : "Running E2E tests",
   });
-  return runPipeline(steps);
+  return runSequentialSteps(steps);
 }
 
 async function runCorpusCommand(args: any) {
@@ -1174,7 +1225,7 @@ async function runCorpusCommand(args: any) {
     operation: () => shellStep(command.join(" "), childEnv),
     label: "Building corpus",
   });
-  return runPipeline(steps);
+  return runSequentialSteps(steps);
 }
 
 /**

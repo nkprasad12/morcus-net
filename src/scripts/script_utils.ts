@@ -4,7 +4,6 @@ import chalk from "chalk";
 import { spawn } from "child_process";
 import { assert, assertEqual } from "@/common/assert";
 import { rm } from "fs/promises";
-import { arrayMap } from "@/common/data_structures/collect_map";
 
 export const TS_NODE: ReadonlyArray<string> = [
   "node",
@@ -34,7 +33,6 @@ export interface StepConfig {
   label?: string;
   dlInfo?: DownloadConfig | DownloadConfig[];
   repoInfo?: RepoConfig;
-  priority?: number;
 }
 
 export function runCommand(
@@ -51,7 +49,7 @@ export function runCommand(
       cwd,
     });
     result.on("error", (err) => reject(err));
-    result.on("exit", () => resolve(result.exitCode));
+    result.on("close", (code) => resolve(code));
   });
 }
 
@@ -82,6 +80,68 @@ export async function shellStep(
 ): Promise<void> {
   const status = await runCommand(command, env);
   assertEqual(status, 0, "Command had nonzero status!");
+}
+
+export async function runSequentialSteps(
+  steps: StepConfig[]
+): Promise<boolean> {
+  for (const step of steps) {
+    const ok = await runStep(step);
+    if (!ok) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function runChildArgvStep(
+  label: string,
+  argv: readonly string[],
+  env?: Record<string, string | undefined>,
+  signal?: AbortSignal
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) {
+      resolve(false);
+      return;
+    }
+    const start = performance.now();
+    console.log(chalk.bgGreen(`Beginning ${label}`));
+    console.log(`Executing: '${chalk.yellow(argv.join(" "))}'`);
+    const child = spawn(argv[0], argv.slice(1), {
+      stdio: "inherit",
+      env: { NODE_ENV: "production", ...(env ?? process.env) },
+    });
+    const onAbort = (): void => {
+      child.kill("SIGTERM");
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const cleanup = (): void => {
+      signal?.removeEventListener("abort", onAbort);
+    };
+    child.on("error", (err) => {
+      cleanup();
+      console.error(chalk.red(`${label} failed to spawn!`));
+      console.error(chalk.red(err));
+      runtimeMessage(start, false, label);
+      resolve(false);
+    });
+    child.on("close", (code, signalName) => {
+      cleanup();
+      const ok = code === 0;
+      if (!ok && !signal?.aborted) {
+        console.error(
+          chalk.red(
+            `${label} exited with ${
+              signalName ? `signal ${signalName}` : `code ${code}`
+            }.`
+          )
+        );
+      }
+      runtimeMessage(start, ok, label);
+      resolve(ok);
+    });
+  });
 }
 
 function resolveDownloads(config: StepConfig): DownloadConfig[] {
@@ -123,7 +183,7 @@ function getRepoNameFromUrl(url: string): string {
   return nameWithExt;
 }
 
-async function cloneRepo(
+export async function cloneRepo(
   repoUrl: string,
   commit: string,
   sparsePaths?: readonly string[]
@@ -165,7 +225,9 @@ async function cloneAllRepos(
   return Promise.all(promises);
 }
 
-async function cleanupRepoDirs(dirs: (string | undefined)[]): Promise<unknown> {
+export async function cleanupRepoDirs(
+  dirs: (string | undefined)[]
+): Promise<unknown> {
   return Promise.all(
     dirs
       .filter((d): d is string => d !== undefined)
@@ -173,7 +235,7 @@ async function cleanupRepoDirs(dirs: (string | undefined)[]): Promise<unknown> {
   );
 }
 
-async function runStep(config: StepConfig): Promise<boolean> {
+export async function runStep(config: StepConfig): Promise<boolean> {
   const label = config.label || "operation";
   const dlInfos = resolveDownloads(config);
   const downloadResult = await downloadAll(dlInfos);
@@ -221,54 +283,4 @@ export function runtimeMessage(
     (success ? "Succeeded in" : "Failed after") + ` ${totalSecs} seconds.`;
   const prefix = label === undefined ? "" : `[${label}] `;
   console.log((success ? chalk.blue : chalk.red)(prefix + message + "\n"));
-}
-
-function groupByPriority(
-  configs: StepConfig[],
-  parallel?: boolean
-): StepConfig[][] {
-  const stepMap = arrayMap<number, StepConfig>();
-  for (let i = 0; i < configs.length; i++) {
-    const config = configs[i];
-    const priority =
-      parallel && config.priority !== undefined ? config.priority : i;
-    stepMap.add(priority, config);
-  }
-  return Array.from(stepMap.map.entries())
-    .sort((a, b) => a[0] - b[0])
-    .map((a) => a[1]);
-}
-
-async function runStage(
-  steps: StepConfig[],
-  i: number,
-  totalStages: number
-): Promise<boolean> {
-  console.log(
-    chalk.green.underline(`\nBeginning stage ${i + 1} of ${totalStages}\n`)
-  );
-  const stepResults = await Promise.all(steps.map(runStep));
-  const allGood = stepResults.reduce((prev, curr) => prev && curr, true);
-  if (!allGood) {
-    console.log(chalk.bgRed(`\nStage ${i + 1} failed!\n`));
-  }
-  return allGood;
-}
-
-export interface PipelineOptions {
-  parallel?: boolean;
-}
-
-export async function runPipeline(
-  configs: StepConfig[],
-  options?: PipelineOptions
-): Promise<boolean> {
-  const stages = groupByPriority(configs, options?.parallel);
-  for (let i = 0; i < stages.length; i++) {
-    const success = await runStage(stages[i], i, stages.length);
-    if (!success) {
-      return false;
-    }
-  }
-  return true;
 }

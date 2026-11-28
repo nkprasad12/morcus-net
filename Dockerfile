@@ -25,6 +25,9 @@ RUN npm ci
 # the commit hash from `SOURCE_VERSION` instead of running `git rev-parse`.
 ARG SOURCE_VERSION=local-docker-build
 ENV SOURCE_VERSION=$SOURCE_VERSION
+# Optional override for `prod_build_steps.ts` worker concurrency in CI.
+ARG BUILD_CONCURRENCY=
+ENV BUILD_CONCURRENCY=$BUILD_CONCURRENCY
 RUN npm run build
 
 FROM node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39

@@ -201,9 +201,16 @@ An uncurated catalog of Latin texts that Morcus does not process or store. Only 
 ### 4.2. Production Build Pipeline (`src/scripts/prod_build_steps.ts`)
 
 1. Compile Rust bindings (`setup-node-bindgen` via `cargo` and `nj-cli`).
-2. Download sources at the commits pinned in `upstream_sources.lock.json`, and build the dictionary databases, library, V2 library, corpus and Experimental Texts catalog. Pins change only through `./morcus.sh upstream pin`; see [`src/scripts/upstream/README.md`](src/scripts/upstream/README.md).
-3. Bundle the UI V2 assets with Rsbuild (`src/bundler/client.rsbuild.ts`) into `build/client/`, writing Brotli and Gzip siblings.
-4. Bundle the server with esbuild (`src/bundler/server.esbuild.ts`) into `build/server.js`, type-checking the repo.
+2. Run `src/scripts/prod_build_steps.ts`:
+   - **Phase 0 (sequential, in-process):** `SETUP_DIRS` and `WRITE_COMMIT_ID` (populates `process.env.COMMIT_ID` for child workers).
+   - **Bounded parallel DAG:** Executed via `src/scripts/dag_runner.ts` and shared canonical wiring in `src/scripts/build_dag_steps.ts` (also used by `src/scripts/run_morcus.ts`). Each step runs in an isolated `ts-node` child process with default concurrency capped by CPU count and cgroup-aware available RAM (up to 4; override via `BUILD_CONCURRENCY`).
+   - **Parallel artifact steps:** Sources are fetched at the commits pinned in `upstream_sources.lock.json` (change pins only via `./morcus.sh upstream pin`; see [`src/scripts/upstream/README.md`](src/scripts/upstream/README.md)):
+     - Morceus tables (`SAVE_TABLES`), unblocking Latin library + V2 library + corpus (`PROCESS_LAT_LIB`).
+     - Experimental Texts catalog (`BUILD_EXPERIMENTAL_TEXTS_CATALOG`), sharing a single `TheLatinLibrary` clone with `PROCESS_LAT_LIB`.
+     - All 8 dictionary SQLite databases.
+     - UI V2 assets bundled with Rsbuild (`src/bundler/client.rsbuild.ts`) into `build/client/`, with Brotli and Gzip siblings.
+   - **Dependent final stages:** Dictionary completions DB (`MAKE_COMPLETIONS_DB`, after all 8 dictionaries) followed by static page pre-rendering (`PRERENDER_STATIC_PAGES`, after all artifacts succeed).
+3. Bundle the server with esbuild (`src/bundler/server.esbuild.ts`) into `build/server.js`, type-checking the repo, and copy `better_sqlite3.node` into `build/Release/`.
 
 ---
 
