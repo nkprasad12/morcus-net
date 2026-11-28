@@ -42,6 +42,9 @@ function crunchOptionsForEnd(
   tables: CruncherTables,
   candidates: StemMapValue[]
 ): CrunchResult[] {
+  if (rawEnd === "*") {
+    return [];
+  }
   const observedEnd = rawEnd || "*";
   const results: CrunchResult[] = [];
   const possibleEnds = tables.endsMap.get(observedEnd);

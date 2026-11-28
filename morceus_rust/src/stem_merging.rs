@@ -1,11 +1,16 @@
 use crate::{
     indices::{InflectionContext, InflectionEnding, Stem, StemCode},
     inflection_data::{
-        LatinMood, LatinTense, extract_case_bits, extract_degree, extract_gender_bits,
+        LatinGender, LatinMood, LatinTense, extract_case_bits, extract_degree, extract_gender_bits,
         extract_mood, extract_number, extract_person, extract_tense, extract_voice,
         merge_inflection_data,
     },
 };
+
+/// Nominal genders allowed when an ending does not specify a gender (excludes `Adverbial`).
+const NOMINAL_GENDER_BITS: u32 = (1 << (LatinGender::Masculine as u32))
+    | (1 << (LatinGender::Feminine as u32))
+    | (1 << (LatinGender::Neuter as u32));
 
 /// Merges two optional tag lists into one, combining and deduplicating tags.
 fn merge_tags(
@@ -83,8 +88,8 @@ fn merge_context_for_regulars(
     // There are two cases with slight exceptions
     // - For the specific case of degree, we treat the the undefined (0) degree as compatible
     //   with the positive (1) degree, since positive is the default.
-    // - For the specific case of gender, the undefined (0) gender can be treated as compatible
-    //   with any gender.
+    // - For the specific case of gender, the undefined (0) ending gender is treated as
+    //   compatible with nominal genders (Masculine, Feminine, Neuter), excluding Adverbial.
 
     // Case is a bitset.
     let stem_case = extract_case_bits(stem_data);
@@ -95,12 +100,16 @@ fn merge_context_for_regulars(
     }
 
     // Gender is a bitset.
-    let undef_end_gender = extract_gender_bits(ending_data) == 0;
+    // If the ending gender is 0 (undefined), Morpheus tables assume nominal genders
+    // (Masculine, Feminine, Neuter) are allowed, but not Adverbial.
+    let end_gender = extract_gender_bits(ending_data);
+    let effective_end_gender = if end_gender == 0 {
+        NOMINAL_GENDER_BITS
+    } else {
+        end_gender
+    };
     let stem_gender = extract_gender_bits(stem_data);
-    if (stem_gender != extract_gender_bits(anded_data)) && !undef_end_gender {
-        // If they're not equal, then the gender isn't a subset.
-        // However, if the end gender is 0 (undefined), then Morpheus tables assume any
-        // gender is allowed.
+    if (stem_gender & effective_end_gender) != stem_gender {
         return None;
     }
 
@@ -197,5 +206,110 @@ pub fn merge_stem_and_ending(stem: &Stem, end: &InflectionEnding) -> Option<Infl
         // If there's no StemCode, then this means it comes from the irregular forms table.
         StemCode::None => merged_context_for_irregs(stem, end),
         _ => merge_context_for_regulars(&stem.context, &end.context),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::inflection_data::{LatinDegree, LatinGender, WordInflectionData};
+
+    fn pack_gender(gender: LatinGender) -> WordInflectionData {
+        (1u32 << (gender as u32)) << 24
+    }
+
+    fn pack_degree(degree: LatinDegree) -> WordInflectionData {
+        (degree as u32) << 6
+    }
+
+    fn make_stem(code: StemCode, grammatical_data: WordInflectionData) -> Stem {
+        Stem {
+            code,
+            stem: "test".to_string(),
+            inflection: 0,
+            context: InflectionContext {
+                grammatical_data,
+                tags: None,
+                internal_tags: None,
+            },
+        }
+    }
+
+    fn make_ending(grammatical_data: WordInflectionData) -> InflectionEnding {
+        InflectionEnding {
+            ending: "a".to_string(),
+            context: InflectionContext {
+                grammatical_data,
+                tags: None,
+                internal_tags: None,
+            },
+        }
+    }
+
+    #[test]
+    fn regular_adverbial_stem_rejected_for_undefined_ending_gender() {
+        let stem = make_stem(StemCode::Aj, pack_gender(LatinGender::Adverbial));
+        let ending = make_ending(0);
+        assert!(merge_stem_and_ending(&stem, &ending).is_none());
+    }
+
+    #[test]
+    fn regular_adverbial_stem_allowed_for_adverbial_ending_gender() {
+        let adv = pack_gender(LatinGender::Adverbial);
+        let stem = make_stem(StemCode::Aj, adv);
+        let ending = make_ending(adv);
+        let merged = merge_stem_and_ending(&stem, &ending).expect("expected adverbial match");
+        assert_eq!(
+            extract_gender_bits(merged.grammatical_data),
+            extract_gender_bits(adv)
+        );
+    }
+
+    #[test]
+    fn regular_nominal_genders_allowed_for_undefined_ending_gender() {
+        for gender in [
+            LatinGender::Masculine,
+            LatinGender::Feminine,
+            LatinGender::Neuter,
+        ] {
+            let g = pack_gender(gender);
+            let stem = make_stem(StemCode::No, g);
+            let ending = make_ending(0);
+            let merged = merge_stem_and_ending(&stem, &ending).expect("expected nominal match");
+            assert_eq!(
+                extract_gender_bits(merged.grammatical_data),
+                extract_gender_bits(g)
+            );
+        }
+    }
+
+    #[test]
+    fn irregular_mismatched_degrees_rejected() {
+        let stem = make_stem(StemCode::None, pack_degree(LatinDegree::Comparative));
+        let ending = make_ending(pack_degree(LatinDegree::Superlative));
+        assert!(merge_stem_and_ending(&stem, &ending).is_none());
+
+        let pos_stem = make_stem(StemCode::None, pack_degree(LatinDegree::Positive));
+        let comp_ending = make_ending(pack_degree(LatinDegree::Comparative));
+        assert!(merge_stem_and_ending(&pos_stem, &comp_ending).is_none());
+    }
+
+    #[test]
+    fn irregular_compatible_degrees_merged() {
+        let comp = pack_degree(LatinDegree::Comparative);
+        let stem = make_stem(StemCode::None, comp);
+        let ending_same = make_ending(comp);
+        let merged_same = merge_stem_and_ending(&stem, &ending_same).expect("expected match");
+        assert_eq!(
+            extract_degree(merged_same.grammatical_data),
+            LatinDegree::Comparative as u32
+        );
+
+        let ending_undef = make_ending(0);
+        let merged_undef = merge_stem_and_ending(&stem, &ending_undef).expect("expected match");
+        assert_eq!(
+            extract_degree(merged_undef.grammatical_data),
+            LatinDegree::Comparative as u32
+        );
     }
 }

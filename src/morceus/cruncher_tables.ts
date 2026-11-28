@@ -81,7 +81,15 @@ function isNumeral(lemma: Lemma) {
 
 // The Rust code isn't used in prod yet.
 /* istanbul ignore next */
-async function saveTablesForRust(tables: CruncherTables) {
+async function saveTablesForRust(
+  tables: CruncherTables,
+  outPath: string = path.join(
+    "build",
+    "morceus",
+    "processed",
+    "morceusTables.json"
+  )
+) {
   let allStems: Stem[] = [];
   const allStemSet = new Set<Stem>();
   let allIrregs: IrregularForm[] = [];
@@ -198,9 +206,7 @@ async function saveTablesForRust(tables: CruncherTables) {
     numerals,
     rawLemmata,
   };
-  const dir = path.join("build", "morceus", "processed");
-  await fs.mkdir(dir, { recursive: true });
-  const outPath = path.join(dir, "morceusTables.json");
+  await fs.mkdir(path.dirname(outPath), { recursive: true });
   const replacer = (key: string, value: unknown) => {
     if (key === "grammaticalData") {
       assert(
@@ -227,10 +233,10 @@ async function saveTablesForRust(tables: CruncherTables) {
   await fs.writeFile(outPath, stringified);
 }
 
-async function saveTables(config?: CruncherConfig) {
+async function saveTables(config?: CruncherConfig, outPath?: string) {
   const tables = makeTables(config);
 
-  await saveTablesForRust(tables);
+  await saveTablesForRust(tables, outPath);
 }
 
 function normalizeKey(input: string): string {

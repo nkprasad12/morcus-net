@@ -144,6 +144,34 @@ describe("crunchWord", () => {
       toInflectionData("pres ind act 3rd pl".split(" ")).grammaticalData
     );
   });
+
+  it("does not treat literal trailing '*' as the empty-ending sentinel", () => {
+    const tables = MorceusTables.make(FAKEDATA_CRUNCHER_CONFIG);
+    expect(crunchWord("marmor*", tables)).toEqual([]);
+
+    const synthTables = MorceusTables.make({
+      existing: {
+        endsResult: [[], new Map(), []],
+        lemmata: [
+          {
+            lemma: "sum",
+            isVerb: true,
+            irregularForms: [
+              {
+                code: "vb",
+                form: "est",
+                grammaticalData: toInflectionData(
+                  "pres ind act 3rd sg".split(" ")
+                ).grammaticalData,
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(crunchWord("est", synthTables)).toHaveLength(1);
+    expect(crunchWord("est*", synthTables)).toEqual([]);
+  });
 });
 
 describe("MorceusCruncher", () => {

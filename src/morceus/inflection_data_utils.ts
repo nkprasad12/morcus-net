@@ -149,22 +149,6 @@ function mergeCompatible<T>(
   return intersection.length === 1 ? intersection[0] : intersection;
 }
 
-function mergeCompatibleDegree(
-  first?: LatinDegree | LatinDegree[],
-  second?: LatinDegree | LatinDegree[]
-): LatinDegree | undefined {
-  if (Array.isArray(first) || Array.isArray(second)) {
-    return undefined;
-  }
-  if (first === undefined) {
-    return second;
-  }
-  if (second === undefined) {
-    return first;
-  }
-  return first === second ? first : undefined;
-}
-
 function updateInflectionData<T>(
   previousValue: T | T[] | undefined,
   newValue: T
@@ -422,7 +406,7 @@ export function mergeInflectionData(
   if (mergedNumber === null) {
     return null;
   }
-  const mergedDegree = mergeCompatibleDegree(template.degree, modifier.degree);
+  const mergedDegree = mergeCompatible(template.degree, modifier.degree);
   if (mergedDegree === null) {
     return null;
   }

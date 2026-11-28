@@ -1,5 +1,6 @@
 import {
   convertUpos,
+  mergeInflectionData,
   packWordInflectionData,
   unpackWordInflectionData,
 } from "@/morceus/inflection_data_utils";
@@ -347,5 +348,37 @@ describe("packWordInflectionData and unpackWordInflectionData", () => {
     const packed = packWordInflectionData(data);
     const unpacked = unpackWordInflectionData(packed);
     expect(unpacked).toEqual(data);
+  });
+});
+
+describe("mergeInflectionData", () => {
+  it("rejects mismatched degrees", () => {
+    expect(
+      mergeInflectionData(
+        { degree: LatinDegree.Comparative },
+        { degree: LatinDegree.Superlative }
+      )
+    ).toBeNull();
+    expect(
+      mergeInflectionData(
+        { degree: LatinDegree.Positive },
+        { degree: LatinDegree.Comparative }
+      )
+    ).toBeNull();
+  });
+
+  it("merges matching or undefined degrees", () => {
+    expect(
+      mergeInflectionData(
+        { degree: LatinDegree.Comparative },
+        { degree: LatinDegree.Comparative }
+      )?.degree
+    ).toBe(LatinDegree.Comparative);
+    expect(
+      mergeInflectionData({ degree: LatinDegree.Comparative }, {})?.degree
+    ).toBe(LatinDegree.Comparative);
+    expect(
+      mergeInflectionData({}, { degree: LatinDegree.Superlative })?.degree
+    ).toBe(LatinDegree.Superlative);
   });
 });
