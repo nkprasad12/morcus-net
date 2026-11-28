@@ -22,8 +22,7 @@ import {
   warmLookupPages,
 } from "@/common/dictionaries/sqlite_backing";
 import type { StoredDictBacking } from "@/common/dictionaries/stored_dict_interface";
-import { MorceusTables } from "@/morceus/cruncher_tables";
-import { MorceusCruncher } from "@/morceus/crunch";
+import { CruncherRust } from "@/morceus/cruncher_rust";
 import { CruncherOptions } from "@/morceus/cruncher_types";
 import { NumeralDict } from "@/common/dictionaries/numeral/numeral_dict";
 import { RiddleArnoldDict } from "@/common/dictionaries/riddle_arnold/riddle_arnold_dict";
@@ -116,7 +115,7 @@ function startMorcusServer(): Promise<http.Server> {
   const staticPages = warmup.lazy("pages.db", () => openStaticPagesDb());
   // Morceus and the corpus come last: they're the slow ones.
   const morceus = warmup.lazy("Morpheus tables", () => {
-    const cruncher = MorceusCruncher.make(MorceusTables.CACHED.get());
+    const cruncher = CruncherRust.make(envVar("MORCEUS_TABLES_PATH", "unsafe"));
     // Each lookup fans out to every Latin dictionary, and they all ask for the
     // analyses of the same word, so share the result instead of re-running
     // Morceus for each one.

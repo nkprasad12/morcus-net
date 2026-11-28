@@ -318,6 +318,7 @@ dependencies = [
  "corpus",
  "morceus",
  "node-bindgen",
+ "serde",
  "serde_json",
 ]
 

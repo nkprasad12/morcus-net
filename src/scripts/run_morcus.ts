@@ -1,6 +1,8 @@
 /* istanbul ignore file */
 
 import { assert } from "@/common/assert";
+import { envVar } from "@/common/env_vars";
+import { DEFAULT_MORCEUS_TABLES_PATH } from "@/morceus/cruncher_rust";
 import { MorceusTables } from "@/morceus/cruncher_tables";
 import {
   StepConfig,
@@ -20,6 +22,7 @@ import { DEV_SERVER_ENV } from "@/web/ui/core/server/build_version.server";
 import { buildCompletionsDb } from "@/web/ui/dict/search/completions_db.server";
 import { ArgumentParser, type ArgumentOptions } from "argparse";
 import { ChildProcess, execFileSync, execSync, spawn } from "child_process";
+import fs from "fs";
 import path from "path";
 
 const WEB_SERVER = "web";
@@ -749,6 +752,7 @@ function artifactConfig(args: any): StepConfig[] {
 
   // If build_all is set, enable all build flags
   if (args.build_all === true) {
+    args.morceus_tables = true;
     args.build_ls = true;
     args.build_ra = true;
     args.build_georges = true;
@@ -766,9 +770,11 @@ function artifactConfig(args: any): StepConfig[] {
     args.build_latin_library = true;
   }
 
-  if (args.morceus_tables === true) {
+  const tablesPath =
+    envVar("MORCEUS_TABLES_PATH", "unsafe") ?? DEFAULT_MORCEUS_TABLES_PATH;
+  if (args.morceus_tables === true || !fs.existsSync(tablesPath)) {
     setupSteps.push({
-      operation: MorceusTables.save,
+      operation: () => MorceusTables.save(undefined, tablesPath),
       label: "Saving Morceus tables",
       priority: 2,
     });

@@ -1,15 +1,26 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { cleanLemma, crunchWord } from "@/morceus/crunch";
+import { cleanLemma, crunchWord, MorceusCruncher } from "@/morceus/crunch";
 import { CruncherRust } from "@/morceus/cruncher_rust";
 import { MorceusTables } from "@/morceus/cruncher_tables";
-import { CruncherOptions, type CruncherTables } from "@/morceus/cruncher_types";
-import { packWordInflectionData } from "@/morceus/inflection_data_utils";
+import {
+  CruncherOptions,
+  type Cruncher,
+  type CruncherTables,
+  type CrunchResult,
+  type LatinWordAnalysis,
+} from "@/morceus/cruncher_types";
+import {
+  packWordInflectionData,
+  wordInflectionDataToArray,
+} from "@/morceus/inflection_data_utils";
 
 interface RustCrunchResult {
   lemma: string;
   grammaticalData: number;
+  stem?: unknown;
+  end?: unknown;
 }
 
 const PARITY_OPTIONS: CruncherOptions = {
@@ -17,17 +28,48 @@ const PARITY_OPTIONS: CruncherOptions = {
   skipConsolidation: true,
 };
 
+function projectCrunchResult(r: CrunchResult) {
+  return {
+    lemma: r.lemma,
+    form: r.form,
+    isVerb: r.isVerb,
+    relaxedCase: r.relaxedCase,
+    relaxedVowelLengths: r.relaxedVowelLengths,
+    enclitic: r.enclitic,
+    tags: r.tags,
+    internalTags:
+      r.internalTags === undefined ? undefined : [...r.internalTags].sort(),
+    grammaticalData: r.grammaticalData,
+    display: wordInflectionDataToArray(r.grammaticalData).join(" "),
+  };
+}
+
+function projectAnalyses(analyses: LatinWordAnalysis[]) {
+  return analyses.map((a) => ({
+    lemma: a.lemma,
+    inflectedForms: a.inflectedForms.map((f) => ({
+      form: f.form,
+      inflectionData: f.inflectionData.map(projectCrunchResult),
+    })),
+  }));
+}
+
 describe("Morceus TS vs Rust parity", () => {
   let tmpDir: string;
+  let tablesPath: string;
   let tables: CruncherTables;
+  let tsCruncher: Cruncher;
   let rustCruncher: CruncherRust;
+  let rustConsolidated: Cruncher;
 
   beforeAll(async () => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "morceus-parity-"));
-    const tablesPath = path.join(tmpDir, "morceusTables.json");
+    tablesPath = path.join(tmpDir, "morceusTables.json");
     await MorceusTables.save(undefined, tablesPath);
     tables = MorceusTables.make();
+    tsCruncher = MorceusCruncher.make(tables);
     rustCruncher = new CruncherRust(tablesPath);
+    rustConsolidated = rustCruncher.asCruncher();
   }, 30_000);
 
   afterAll(() => {
@@ -45,24 +87,40 @@ describe("Morceus TS vs Rust parity", () => {
     const rustRaw: RustCrunchResult[] = JSON.parse(
       rustCruncher.crunchWord(word)
     );
+    for (const r of rustRaw) {
+      expect(r.stem).toBeUndefined();
+      expect(r.end).toBeUndefined();
+    }
     const rustPairs = rustRaw.map((r) => [
       cleanLemma(r.lemma),
       r.grammaticalData,
     ]);
 
     expect(rustPairs).toEqual(tsPairs);
+
+    const tsAnalyses = tsCruncher(word, CruncherOptions.DEFAULT);
+    const rustAnalyses = rustConsolidated(word, CruncherOptions.DEFAULT);
+    expect(projectAnalyses(rustAnalyses)).toEqual(projectAnalyses(tsAnalyses));
+
     if (expectResults === "non-empty") {
       expect(tsPairs.length).toBeGreaterThan(0);
+      expect(tsAnalyses.length).toBeGreaterThan(0);
     } else if (expectResults === "empty") {
       expect(tsPairs).toEqual([]);
+      expect(tsAnalyses).toEqual([]);
     }
   }
 
   it("matches on regular nouns, verbs, and adjectives", () => {
     for (const word of [
       "puella",
+      "puellae",
       "servus",
       "marmor",
+      "dies",
+      "accepta",
+      "acerbum",
+      "abitum",
       "amare",
       "amat",
       "amaverunt",
@@ -180,5 +238,40 @@ describe("Morceus TS vs Rust parity", () => {
     for (const word of ["est*", "ab*", "vi*", "marmor*", "servus*"]) {
       assertParity(word, "empty");
     }
+  });
+
+  it("supports CruncherRust.make and skipConsolidation", () => {
+    const made = CruncherRust.make(tablesPath);
+    expect(projectAnalyses(made("puella"))).toEqual(
+      projectAnalyses(tsCruncher("puella", CruncherOptions.DEFAULT))
+    );
+    expect(projectAnalyses(made("puella", PARITY_OPTIONS))).toEqual(
+      projectAnalyses(tsCruncher("puella", PARITY_OPTIONS))
+    );
+  });
+
+  it("throws a clear error when tablesPath does not exist", () => {
+    const missingPath = path.join(tmpDir, "does-not-exist.json");
+    expect(() => new CruncherRust(missingPath)).toThrow(
+      new RegExp(
+        `Failed to read Morceus tables at '${missingPath}'.*--morceus_tables`
+      )
+    );
+  });
+
+  it("throws a clear JS Error instead of aborting on corrupt tables JSON", () => {
+    const bogusPath = path.join(tmpDir, "bogus.json");
+    fs.writeFileSync(bogusPath, '{"bogus":1}');
+    expect(() => new CruncherRust(bogusPath)).toThrow(
+      new RegExp(
+        `Failed to parse Morceus tables JSON from '${bogusPath}'.*--morceus_tables`
+      )
+    );
+  });
+
+  it("rejects non-default lookup options", () => {
+    expect(() => rustConsolidated("puella", { relaxCase: false })).toThrow(
+      /CruncherRust only supports default CruncherOptions/
+    );
   });
 });

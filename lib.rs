@@ -10,9 +10,11 @@ use corpus::{
 };
 use morceus::{
     crunch::crunch_word,
-    indices::{CruncherOptions, CruncherTables},
+    indices::{CrunchResult, CruncherOptions, CruncherTables},
+    inflection_data::WordInflectionData,
 };
-use std::{fs, process};
+use serde::Serialize;
+use std::fs;
 
 use node_bindgen::derive::node_bindgen;
 
@@ -84,24 +86,66 @@ impl QueryEngineWrapper {
     }
 }
 
-fn load_tables(filename: &str) -> CruncherTables {
-    // Read the JSON file
-    let json_content = fs::read_to_string(filename).unwrap_or_else(|err| {
-        eprintln!("Error reading file '{filename}': {err}");
-        process::exit(1);
-    });
+fn is_false(value: &bool) -> bool {
+    !*value
+}
 
-    // Parse CruncherTables from JSON
-    let cruncher_tables: CruncherTables =
-        serde_json::from_str(&json_content).unwrap_or_else(|err| {
-            eprintln!("Error parsing JSON from '{filename}': {err}");
-            process::exit(1);
-        });
-    cruncher_tables
+/// Slim wire representation of `CrunchResult` omitting unused `stem` and `end` fields.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireCrunchResult {
+    lemma: String,
+    form: String,
+    #[serde(skip_serializing_if = "is_false")]
+    relaxed_case: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    relaxed_vowel_lengths: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    enclitic: Option<String>,
+    is_verb: bool,
+    grammatical_data: WordInflectionData,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    internal_tags: Option<Vec<String>>,
+}
+
+impl From<CrunchResult> for WireCrunchResult {
+    fn from(r: CrunchResult) -> Self {
+        Self {
+            lemma: r.lemma,
+            form: r.form,
+            relaxed_case: r.relaxed_case,
+            relaxed_vowel_lengths: r.relaxed_vowel_lengths,
+            enclitic: r.enclitic,
+            is_verb: r.is_verb,
+            grammatical_data: r.context.grammatical_data,
+            tags: r.context.tags,
+            internal_tags: r.context.internal_tags,
+        }
+    }
+}
+
+fn load_tables(filename: &str) -> Result<CruncherTables, String> {
+    let json_content = fs::read_to_string(filename).map_err(|err| {
+        format!(
+            "Failed to read Morceus tables at '{filename}': {err}. \
+             Build them with `./morcus.sh build --morceus_tables`."
+        )
+    })?;
+    serde_json::from_str(&json_content).map_err(|err| {
+        format!(
+            "Failed to parse Morceus tables JSON from '{filename}': {err}. \
+             Rebuild them with `./morcus.sh build --morceus_tables`."
+        )
+    })
 }
 
 struct Cruncher {
-    tables: CruncherTables,
+    // Stored as a `Result` because `node_bindgen`'s constructor cannot return a `Result`,
+    // and panicking or calling `process::exit` across NAPI aborts the Node process instead
+    // of throwing a JS `Error`. JS checks `loadError()` right after construction.
+    tables: Result<CruncherTables, String>,
     default_options: CruncherOptions,
 }
 
@@ -109,16 +153,36 @@ struct Cruncher {
 impl Cruncher {
     #[node_bindgen(constructor)]
     fn new(table_path: String) -> Self {
-        let default_options = CruncherOptions::default();
         Self {
             tables: load_tables(&table_path),
-            default_options,
+            default_options: CruncherOptions::default(),
         }
     }
 
     #[node_bindgen]
+    fn load_error(&self) -> Option<String> {
+        self.tables.as_ref().err().cloned()
+    }
+
+    #[node_bindgen]
     fn crunch(&self, word: String) -> Result<String, String> {
-        let results = crunch_word(&word, &self.tables, &self.default_options);
+        let tables = self.tables.as_ref().map_err(Clone::clone)?;
+        let raw_results = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crunch_word(&word, tables, &self.default_options)
+        }))
+        .map_err(|panic_payload| {
+            if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                format!("Morceus crunch panicked: {s}")
+            } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                format!("Morceus crunch panicked: {s}")
+            } else {
+                "Morceus crunch panicked with non-string payload".to_string()
+            }
+        })?;
+        let results: Vec<WireCrunchResult> = raw_results
+            .into_iter()
+            .map(WireCrunchResult::from)
+            .collect();
         serde_json::to_string(&results).map_err(|_| "Failed to serialize result".to_string())
     }
 }

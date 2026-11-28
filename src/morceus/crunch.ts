@@ -552,9 +552,75 @@ export function cleanLemma(lemma: string): string {
     .replaceAll("-", "");
 }
 
+const CANONICAL_CASE_ORDER: readonly LatinCase[] = [
+  LatinCase.Nominative,
+  LatinCase.Vocative,
+  LatinCase.Accusative,
+  LatinCase.Genitive,
+  LatinCase.Dative,
+  LatinCase.Ablative,
+  LatinCase.Locative,
+];
+
+const CANONICAL_GENDER_ORDER: readonly LatinGender[] = [
+  LatinGender.Masculine,
+  LatinGender.Feminine,
+  LatinGender.Neuter,
+  LatinGender.Adverbial,
+];
+
+function canonicalizeField<T>(
+  value: T | T[] | undefined,
+  order: readonly T[]
+): T | T[] | undefined {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  const present = new Set(value);
+  const canonical = order.filter((item) => present.has(item));
+  if (canonical.length === 0) {
+    return undefined;
+  }
+  return canonical.length === 1 ? canonical[0] : canonical;
+}
+
+function canonicalizeCrunchResult(result: CrunchResult): CrunchResult {
+  const { case: c, gender: g } = result.grammaticalData;
+  if (!Array.isArray(c) && !Array.isArray(g)) {
+    return result;
+  }
+  return {
+    ...result,
+    grammaticalData: {
+      ...result.grammaticalData,
+      case: canonicalizeField(c, CANONICAL_CASE_ORDER),
+      gender: canonicalizeField(g, CANONICAL_GENDER_ORDER),
+    },
+  };
+}
+
 export namespace MorceusCruncher {
   export function make(tables: CruncherTables): Cruncher {
-    return (word, options) => convert(crunchWord(word, tables, options));
+    return fromRawCruncher((word, options) =>
+      crunchWord(word, tables, { ...options, skipConsolidation: true })
+    );
+  }
+
+  /**
+   * Wraps a raw (unconsolidated) cruncher function with the standard Morceus
+   * consolidation, canonical case/gender ordering, and lemma/form grouping.
+   */
+  export function fromRawCruncher(
+    rawCruncher: (word: string, options?: CruncherOptions) => CrunchResult[]
+  ): Cruncher {
+    return (word, options) => {
+      const rawResults = rawCruncher(word, options);
+      const processed =
+        options?.skipConsolidation === true
+          ? rawResults
+          : consolidateCrunchResults(rawResults);
+      return convert(processed.map(canonicalizeCrunchResult));
+    };
   }
 
   function convert(crunchResults: CrunchResult[]): LatinWordAnalysis[] {
