@@ -106,6 +106,81 @@ function extractPlainPassageText(passageHtml: string): string | null {
   return inner.includes("<") ? null : inner;
 }
 
+/**
+ * Returns true when `rowIdx` is an empty heading row whose ID is shared with a
+ * subsequent non-empty row in the same contiguous run of identical IDs.
+ */
+function isEmptyDuplicateHeadingRow(
+  rowKeys: string[],
+  corpusRows: string[],
+  rowIdx: number
+): boolean {
+  if (corpusRows[rowIdx] !== "") {
+    return false;
+  }
+  const id = rowKeys[rowIdx];
+  for (let j = rowIdx + 1; j < rowKeys.length && rowKeys[j] === id; j++) {
+    if (corpusRows[j] !== "") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Aligns a rendered page's `sectionLines` (represented by `citedIds`, where
+ * `undefined` marks an uncited row such as a `<h3 class="reader-subheading">`
+ * heading) to a contiguous slice of `rowKeys` starting at or after `nextRow`.
+ *
+ * Returns the starting corpus row index, or `-1` if no valid alignment exists.
+ */
+function findPageStartRow(
+  rowKeys: string[],
+  corpusRows: string[],
+  citedIds: (string | undefined)[],
+  nextRow: number
+): number {
+  const numSections = citedIds.length;
+  const maxStart = rowKeys.length - numSections;
+  if (nextRow > maxStart) {
+    return -1;
+  }
+  const firstCited = citedIds.findIndex((id) => id !== undefined);
+  if (firstCited === -1) {
+    return nextRow;
+  }
+  const targetId = checkPresent(citedIds[firstCited]);
+  for (
+    let rowIdx = rowKeys.indexOf(targetId, nextRow + firstCited);
+    rowIdx !== -1;
+    rowIdx = rowKeys.indexOf(targetId, rowIdx + 1)
+  ) {
+    const startIdx = rowIdx - firstCited;
+    if (startIdx > maxStart) {
+      break;
+    }
+    let allMatch = true;
+    for (let k = 0; k < numSections; k++) {
+      const id = citedIds[k];
+      if (id === undefined) {
+        continue;
+      }
+      const idx = startIdx + k;
+      if (
+        rowKeys[idx] !== id ||
+        isEmptyDuplicateHeadingRow(rowKeys, corpusRows, idx)
+      ) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) {
+      return startIdx;
+    }
+  }
+  return -1;
+}
+
 const TEST_METADATA: LibraryWorkMetadata = {
   author: "Test Author",
   name: "Test Work",
@@ -787,6 +862,57 @@ describe("row_text_parity: extractRowText vs V2 reader tokenization", () => {
     });
   });
 
+  describe("page-to-corpus row alignment", () => {
+    it("aligns a page starting with an inline heading that shares its ID with the section below", () => {
+      // Mirrors phi-json-lat0845.001 (Columella): row 1 is an empty <head>
+      // with id "2.1" immediately preceding the prose section "2.1".
+      const rowKeys = ["1.6", "2.1", "2.1", "2.2"];
+      const corpusRows = [
+        "collem autem",
+        "",
+        "Peracta repastinatione",
+        "si conpluribus",
+      ];
+      expect(
+        findPageStartRow(rowKeys, corpusRows, [undefined, "2.1", "2.2"], 1)
+      ).toBe(1);
+    });
+
+    it("aligns multiple leading headings including duplicate-ID headings at page 0", () => {
+      // Mirrors phi-json-lat1380.001 (Philumenus) and phi-json-lat0474.070
+      // (Cicero frr.): multiple uncited headings precede the first cited row.
+      const rowKeys = ["", "1.103", "1.103", "1.104"];
+      const corpusRows = ["", "", "Reumatizat venter", "constringere ventrem"];
+      expect(
+        findPageStartRow(
+          rowKeys,
+          corpusRows,
+          [undefined, undefined, "1.103", "1.104"],
+          0
+        )
+      ).toBe(0);
+    });
+
+    it("skips an unrendered empty heading row sharing an ID with a single-section page", () => {
+      const rowKeys = ["2.1", "2.1"];
+      const corpusRows = ["", "Peracta repastinatione"];
+      expect(findPageStartRow(rowKeys, corpusRows, ["2.1"], 0)).toBe(1);
+    });
+
+    it("returns -1 for missing, extra, or reordered section rows", () => {
+      const rowKeys = ["1.1", "1.2", "1.3"];
+      const corpusRows = ["prima", "secunda", "tertia"];
+      // Missing middle row
+      expect(findPageStartRow(rowKeys, corpusRows, ["1.1", "1.3"], 0)).toBe(-1);
+      // Extra row beyond corpus length
+      expect(
+        findPageStartRow(rowKeys, corpusRows, ["1.1", "1.2", "1.3", "1.4"], 0)
+      ).toBe(-1);
+      // Reordered rows
+      expect(findPageStartRow(rowKeys, corpusRows, ["1.2", "1.1"], 0)).toBe(-1);
+    });
+  });
+
   const dbPath = path.resolve(process.cwd(), LIB_DEFAULT_DIR, LIBRARY_DB);
   const corpusDir = path.resolve(process.cwd(), LIB_CORPUS_INPUT_DIR);
   const runSweep =
@@ -862,16 +988,13 @@ describe("row_text_parity: extractRowText vs V2 reader tokenization", () => {
                   line
                 )?.[1]
             );
-            let startIdx = nextRow;
-            const firstCited = citedIds.findIndex((id) => id !== undefined);
-            if (firstCited !== -1) {
-              const rowIdx = rowKeys.indexOf(
-                checkPresent(citedIds[firstCited]),
-                nextRow
-              );
-              expect(rowIdx).toBeGreaterThanOrEqual(firstCited);
-              startIdx = rowIdx - firstCited;
-            }
+            const startIdx = findPageStartRow(
+              rowKeys,
+              corpus.rows,
+              citedIds,
+              nextRow
+            );
+            expect(startIdx).toBeGreaterThanOrEqual(nextRow);
             const endIdx = startIdx + sectionLines.length;
             expect(endIdx).toBeLessThanOrEqual(rowKeys.length);
             citedIds.forEach((id, k) => {
