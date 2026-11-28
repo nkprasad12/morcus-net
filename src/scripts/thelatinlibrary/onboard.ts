@@ -26,10 +26,23 @@ import {
   THE_LATIN_LIBRARY_ROOT_ENV,
   type TheLatinLibraryWork,
 } from "@/common/library/process_thelatinlibrary";
+import { decodeLatinLibraryHtmlBytes } from "@/common/thelatinlibrary/encoding";
+import { convertBoldRomanChapters } from "@/scripts/thelatinlibrary/converters/bold_roman_chapters";
 import { convertBracketedChapters } from "@/scripts/thelatinlibrary/converters/bracketed_chapters";
 import { convertDeclamation } from "@/scripts/thelatinlibrary/converters/declamation";
 import { convertDigestBook } from "@/scripts/thelatinlibrary/converters/digest";
 import { convertGaiusCommentary } from "@/scripts/thelatinlibrary/converters/gaius";
+import { convertIntegerChapters } from "@/scripts/thelatinlibrary/converters/integer_chapters";
+import {
+  APULEIUS_DE_DEO_SOCRATIS_PATCHES,
+  APULEIUS_DE_MUNDO_PATCHES,
+  FRONTINUS_AQUA_PATCHES,
+  FRONTINUS_AQUA_REPLACE_ALL,
+  HYGINUS_ASTRONOMIA_PATCHES,
+  PLINY_PANEGYRICUS_PATCHES,
+  type RepeatPatch,
+  type SinglePatch,
+} from "@/scripts/thelatinlibrary/onboard_patches";
 import {
   convertJustinBook,
   convertJustinPraefatio,
@@ -51,7 +64,18 @@ interface PageSpec {
    * Exact-string fixes applied to the raw HTML before conversion, for
    * typos on the site. Each `from` must occur exactly once.
    */
-  patches?: [from: string, to: string, why: string][];
+  patches?: SinglePatch[];
+  /**
+   * Repeated exact-string fixes applied before `patches` (e.g. legacy
+   * Symbol-font bytes or corrupted entities). Each `from` must occur
+   * `expectedCount` times.
+   */
+  replaceAll?: RepeatPatch[];
+  /**
+   * How to decode raw HTML bytes (`"utf8"` default for legacy works; `"auto"`
+   * uses `decodeLatinLibraryHtmlBytes` for Latin-1/Windows-1252 pages).
+   */
+  encoding?: "utf8" | "auto";
 }
 
 interface WorkSpec {
@@ -339,6 +363,107 @@ const WORKS: WorkSpec[] = [
       },
     ],
   },
+  // Verified pre-1931 edition: C. H. Weise (Leipzig, Otto Holtze, 1843).
+  {
+    workId: "thelatinlibrary-pliny-panegyricus",
+    author: "Pliny the Younger",
+    title: "Panegyricus",
+    sourceUrl: BASE_URL + "pliny.panegyricus.html",
+    textParts: ["chapter"],
+    pages: [
+      {
+        page: "pliny.panegyricus.html",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, { label: "Panegyricus" }),
+        patches: PLINY_PANEGYRICUS_PATCHES,
+      },
+    ],
+  },
+  // Verified pre-1931 edition: F. Krohn (Leipzig, Teubner, 1922).
+  {
+    workId: "thelatinlibrary-frontinus-deaquaeductu",
+    author: "Frontinus",
+    title: "De Aquaeductu Urbis Romae",
+    sourceUrl: BASE_URL + "frontinus.html",
+    textParts: ["chapter"],
+    pages: [
+      {
+        page: "frontinus/aqua1.shtml",
+        encoding: "auto",
+        convert: (html: string) =>
+          convertIntegerChapters(html, {
+            startChapter: 1,
+            label: "De Aquaeductu I",
+            trailingLegendHeading: "SIGNORUM CONSPECTUS:",
+          }),
+        replaceAll: FRONTINUS_AQUA_REPLACE_ALL[1],
+        patches: FRONTINUS_AQUA_PATCHES[1],
+      },
+      {
+        page: "frontinus/aqua2.shtml",
+        encoding: "auto",
+        convert: (html: string) =>
+          convertIntegerChapters(html, {
+            startChapter: 64,
+            label: "De Aquaeductu II",
+          }),
+        replaceAll: FRONTINUS_AQUA_REPLACE_ALL[2],
+        patches: FRONTINUS_AQUA_PATCHES[2],
+      },
+    ],
+  },
+  // Verified pre-1931 edition: B. Bunte (Leipzig, Teubner, 1875).
+  {
+    workId: "thelatinlibrary-hyginus-deastronomia",
+    author: "Hyginus",
+    title: "De Astronomia",
+    sourceUrl: BASE_URL + "hyginus.html",
+    textParts: ["book", "chapter"],
+    pages: [1, 2, 3, 4].map((n) => ({
+      page: `hyginus/hyginus${n}.shtml`,
+      convert: (html: string) =>
+        convertBoldRomanChapters(html, {
+          book: n,
+          allowLeadingPr: n === 1 || n === 2,
+        }),
+      patches: HYGINUS_ASTRONOMIA_PATCHES[n],
+    })),
+  },
+  // Verified pre-1931 edition: P. Thomas (Leipzig, Teubner, 1908).
+  {
+    workId: "thelatinlibrary-apuleius-dedeosocratis",
+    author: "Apuleius",
+    title: "De Deo Socratis",
+    sourceUrl: BASE_URL + "apuleius/apuleius.deosocratis.shtml",
+    textParts: ["chapter"],
+    pages: [
+      {
+        page: "apuleius/apuleius.deosocratis.shtml",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, { label: "De Deo Socratis" }),
+        patches: APULEIUS_DE_DEO_SOCRATIS_PATCHES,
+      },
+    ],
+  },
+  // Verified pre-1931 edition: P. Thomas (Leipzig, Teubner, 1908).
+  {
+    workId: "thelatinlibrary-apuleius-demundo",
+    author: "Apuleius",
+    title: "De Mundo",
+    sourceUrl: BASE_URL + "apuleius/apuleius.mundo.shtml",
+    textParts: ["chapter"],
+    pages: [
+      {
+        page: "apuleius/apuleius.mundo.shtml",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, {
+            label: "De Mundo",
+            allowLeadingPr: true,
+          }),
+        patches: APULEIUS_DE_MUNDO_PATCHES,
+      },
+    ],
+  },
 ];
 
 interface ManifestEntry {
@@ -397,8 +522,21 @@ async function onboard(
     retrievedDates.add(retrieved);
     workHash.update(bytes);
     const label = pageSpec.page;
-    let html = bytes.toString("utf8");
+    let html =
+      pageSpec.encoding === "auto"
+        ? decodeLatinLibraryHtmlBytes(bytes)
+        : bytes.toString("utf8");
     const patchChecks: string[] = [];
+    for (const [from, to, expectedCount, why] of pageSpec.replaceAll ?? []) {
+      const count = html.split(from).length - 1;
+      if (count !== expectedCount) {
+        throw new Error(
+          `${label}: replaceAll '${from}' matched ${count} times (expected ${expectedCount}).`
+        );
+      }
+      html = html.replaceAll(from, to);
+      patchChecks.push(`replaceAll (${count}x): '${from}' -> '${to}' (${why})`);
+    }
     for (const [from, to, why] of pageSpec.patches ?? []) {
       const count = html.split(from).length - 1;
       if (count !== 1) {
