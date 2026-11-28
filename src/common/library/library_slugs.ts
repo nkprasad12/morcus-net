@@ -48,6 +48,11 @@ const AUTHOR_TO_URL_LOOKUP = new Map<string, string>([
   ["Ammianus Marcellinus", "ammianus"],
   ["Pompeius Trogus", "trogus"],
   ["Vulgata Clementina", "vulgate"],
+  // PHI 5.3 Phase 1 authors
+  ["Pseudo-Cicero", "pseudo_cicero"],
+  ["Publius Rutilius Lupus", "rutilius_lupus"],
+  ["M. Terentius Varro", "varro"],
+  ["Philumenus medicus", "philumenus"],
 ]);
 
 /**
@@ -215,6 +220,14 @@ export const URL_NAME_BY_WORK_ID = new Map<string, string>([
   ["phi1017.phi001.perseus-lat2", "hercules_furens"],
   // Phase 6A: 1592 Clementine Vulgata.
   ["clementine-vulgate", "biblia_sacra"],
+  // PHI Phase 1: Structured prose works (clean slugs & collision-free with Perseus).
+  ["phi-json-lat0022.006", "incertorum_librorum_fragmenta"],
+  ["phi-json-lat0474.068", "orationum_deperditarum_fragmenta"],
+  ["phi-json-lat0474.070", "philosophicorum_librorum_fragmenta"],
+  ["phi-json-lat0474.073", "rhetorica_ad_herennium"],
+  ["phi-json-lat0631.003", "historiae_fragmenta"],
+  ["phi-json-lat1014.002", "controversiae_excerpta"],
+  ["phi-json-lat1380.001", "de_medicina"],
 ]);
 
 /** Short display titles pinned by work id, for the same reason. */
@@ -236,6 +249,14 @@ export const SHORT_TITLE_BY_WORK_ID = new Map<string, string>([
   ["stoa0261.stoa002.perseus-lat1", "Epistulae"],
   ["phi1017.phi001.perseus-lat2", "Hercules Furens"],
   ["clementine-vulgate", "Biblia Sacra Vulgata"],
+  // PHI Phase 1 display titles
+  ["phi-json-lat0022.006", "Incertorum Librorum Fragmenta"],
+  ["phi-json-lat0474.068", "Orationum Deperditarum Fragmenta"],
+  ["phi-json-lat0474.070", "Philosophicorum Librorum Fragmenta"],
+  ["phi-json-lat0474.073", "Rhetorica ad Herennium"],
+  ["phi-json-lat0631.003", "Historiae (Fragmenta)"],
+  ["phi-json-lat1014.002", "Controversiae (Excerpta)"],
+  ["phi-json-lat1380.001", "De Medicina"],
 ]);
 
 /** The short display title override for a work, if one is configured. */

@@ -217,6 +217,28 @@ describe("citationStyle: roman_law", () => {
       expect.arrayContaining(["1.1.1pr", "1.1.1.pr"])
     );
   });
+
+  it("shows full citation ID in localId on range pages when secId does not start with pageId", () => {
+    expect(formatRomanLawGutter(["2", "3"], ["1"])).toEqual({
+      dotId: "2.3",
+      localId: "2.3",
+      prefix: "",
+      aliasIds: [],
+    });
+    expect(formatRomanLawGutter(["1", "3"], ["1"])).toEqual({
+      dotId: "1.3",
+      localId: "3",
+      prefix: "1.",
+      aliasIds: [],
+    });
+    // Leaf-depth chunked page within one parent (e.g. Servius Book 1 chunk):
+    expect(formatRomanLawGutter(["1", "207"], ["1", "206"])).toEqual({
+      dotId: "1.207",
+      localId: "207",
+      prefix: "1.",
+      aliasIds: [],
+    });
+  });
 });
 
 describe("citationStyle: biblical", () => {

@@ -67,7 +67,8 @@ export type ContentKind =
   | "role-name"
   | "unclear"
   | "tei-space"
-  | "editorial";
+  | "editorial"
+  | "servius-auctus";
 
 /** `kind`s rendered as their own block, which always break words. */
 export const BLOCK_CONTENT_KINDS: ReadonlySet<string> = new Set<ContentKind>([
@@ -1737,10 +1738,24 @@ function startsWith(id: string[], prefix: string[]): boolean {
   return prefix.every((part, i) => id[i] === part);
 }
 
+export interface DivideWorkOptions {
+  /**
+   * When true, mid-work top-level (`[]`) heading rows attach to the following
+   * page (or the final page if trailing) rather than being left off-page.
+   * Defaults to `false` so Perseus/TEI pagination is untouched.
+   */
+  attachMidWorkTopHeadings?: boolean;
+}
+
 /**
  * Splits `rows` into pages: one per section one level above the leaf (one per
  * section for a single-level scheme), except that a work cited by line alone
  * is a single page, as a poem is in Hypotactic.
+ *
+ * When `cardStarts` is provided, pages are built directly from those explicit
+ * range-page boundaries (for any `textParts` scheme), covering all rows
+ * contiguously and asserting that multi-level chunks never cross a parent
+ * boundary.
  *
  * `headingRows` are the indices of heading rows (see `isHeadingNode`); a run
  * of them at the top level before the first page joins that page, so a work's
@@ -1752,21 +1767,56 @@ export function divideWork(
   rows: ProcessedWork2["rows"],
   textParts: string[],
   headingRows: ReadonlySet<number> = new Set(),
-  cardStarts: readonly { id: string[]; rowIdx: number }[] = []
+  cardStarts: readonly { id: string[]; rowIdx: number }[] = [],
+  options?: DivideWorkOptions
 ): WorkPage[] {
   const n = textParts.length;
-  if (n === 1 && textParts[0] === "line") {
-    if (cardStarts.length > 1 && rows.length > 0) {
-      return cardStarts.map((card, idx) => ({
-        id: card.id,
-        rows: [
-          idx === 0 ? 0 : card.rowIdx,
-          idx + 1 < cardStarts.length
-            ? cardStarts[idx + 1].rowIdx
-            : rows.length,
-        ],
-      }));
+  const isLineOnly = n === 1 && textParts[0].toLowerCase() === "line";
+  if (cardStarts.length > 0 && rows.length > 0) {
+    // Preserve legacy Perseus behavior where a single mid-poem card milestone
+    // falls back to a single whole-poem page with id `["1"]`.
+    if (isLineOnly && cardStarts.length === 1 && cardStarts[0].rowIdx > 0) {
+      return [{ id: ["1"], rows: [0, rows.length] }];
     }
+    const pages: WorkPage[] = [];
+    const seenPageIds = new Set<string>();
+    for (let idx = 0; idx < cardStarts.length; idx++) {
+      const card = cardStarts[idx];
+      const start = idx === 0 ? 0 : card.rowIdx;
+      const end =
+        idx + 1 < cardStarts.length ? cardStarts[idx + 1].rowIdx : rows.length;
+      assert(
+        start >= 0 && start < end && end <= rows.length,
+        () =>
+          `Invalid cardStarts range [${start}, ${end}) for ${card.id.join(".")}`
+      );
+      const pageKey = card.id.join(".");
+      assert(
+        !seenPageIds.has(pageKey),
+        () => `Duplicate cardStarts page id ${pageKey}`
+      );
+      seenPageIds.add(pageKey);
+      // In multi-level schemes, a chunked page must not cross a parent boundary.
+      if (card.id.length >= 2) {
+        const parentPrefix = card.id.slice(0, -1);
+        for (let r = start; r < end; r++) {
+          const rowId = rows[r][0];
+          if (rowId.length >= parentPrefix.length && rowId.length === n) {
+            assert(
+              startsWith(rowId, parentPrefix),
+              () =>
+                `Chunk ${pageKey} crosses parent boundary ${parentPrefix.join(
+                  "."
+                )} at row ${rowId.join(".")}`
+            );
+          }
+        }
+      }
+      pages.push({ id: card.id, rows: [start, end] });
+    }
+    return pages;
+  }
+  if (isLineOnly) {
     // One page per line is unreadable (the Appendix Vergiliana's `.//lb`
     // spines); a whole poem per page is what Hypotactic does too.
     return rows.length === 0 ? [] : [{ id: ["1"], rows: [0, rows.length] }];
@@ -1813,6 +1863,18 @@ export function divideWork(
       currentStart = undefined;
       if (0 < pageId.length && pageId.length < idLength) {
         if (
+          options?.attachMidWorkTopHeadings === true &&
+          headingRows.has(i) &&
+          pendingHeaderStartIdx === undefined &&
+          pages.length > 0 &&
+          pages[pages.length - 1].rows[1] === i &&
+          startsWith(pages[pages.length - 1].id, pageId)
+        ) {
+          // A closing colophon heading for the parent division that just ended
+          // (e.g. Porphyrio `["1"]` "EXPLICIT LIBER I" after page `["1", "38"]`)
+          // stays at the bottom of that last page.
+          pages[pages.length - 1].rows[1] = i + 1;
+        } else if (
           pendingHeaderStartIdx !== undefined &&
           !startsWith(pageId, rows[pendingHeaderStartIdx][0])
         ) {
@@ -1822,13 +1884,14 @@ export function divideWork(
         }
       } else if (
         pageId.length === 0 &&
-        pages.length === 0 &&
+        (pages.length === 0 || options?.attachMidWorkTopHeadings === true) &&
         headingRows.has(i)
       ) {
         // A top-level heading before the first page (a speech's title, the
         // Historia Augusta's `docAuthor` byline) opens that page. Unnumbered
         // divisions there (Livy's index of sigla) are not headings and stay
-        // off the pages, as do top-level rows between pages.
+        // off the pages, as do top-level rows between pages unless
+        // `attachMidWorkTopHeadings` is explicitly opted in.
         pendingHeaderStartIdx ??= i;
       } else {
         pendingHeaderStartIdx = undefined;
@@ -1836,6 +1899,13 @@ export function divideWork(
     }
   }
   addPageIfNeeded(rows.length);
+  if (
+    options?.attachMidWorkTopHeadings === true &&
+    pendingHeaderStartIdx !== undefined &&
+    pages.length > 0
+  ) {
+    pages[pages.length - 1].rows[1] = rows.length;
+  }
   return pages;
 }
 

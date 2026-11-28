@@ -902,6 +902,50 @@ describe("divideWork", () => {
     const textParts = ["chapter", "section"];
     expect(() => divideWork(rows, textParts)).toThrow();
   });
+
+  it("attaches mid-work top-level headings only when attachMidWorkTopHeadings is true", () => {
+    const rows = toRows(["1.1", "", "2.1"]);
+
+    expect(
+      divideWork(rows, ["chapter", "section"], new Set([1]), [], {
+        attachMidWorkTopHeadings: true,
+      })
+    ).toStrictEqual<WorkPage[]>([
+      { id: ["1"], rows: [0, 1] },
+      { id: ["2"], rows: [1, 3] },
+    ]);
+  });
+
+  it("supports generalized cardStarts across any textParts scheme and enforces parent boundaries", () => {
+    const fragRows = toRows(["1", "2", "3", "4"]);
+    expect(
+      divideWork(fragRows, ["Fragment"], new Set(), [
+        { id: ["1"], rowIdx: 0 },
+        { id: ["3"], rowIdx: 2 },
+      ])
+    ).toStrictEqual<WorkPage[]>([
+      { id: ["1"], rows: [0, 2] },
+      { id: ["3"], rows: [2, 4] },
+    ]);
+
+    const multiRows = toRows(["1.1", "1.2", "2.1", "2.2"]);
+    expect(
+      divideWork(multiRows, ["Book", "Verse"], new Set(), [
+        { id: ["1", "1"], rowIdx: 0 },
+        { id: ["2", "1"], rowIdx: 2 },
+      ])
+    ).toStrictEqual<WorkPage[]>([
+      { id: ["1", "1"], rows: [0, 2] },
+      { id: ["2", "1"], rows: [2, 4] },
+    ]);
+
+    // Crossing a parent boundary inside a multi-level chunk must throw.
+    expect(() =>
+      divideWork(multiRows, ["Book", "Verse"], new Set(), [
+        { id: ["1", "1"], rowIdx: 0 },
+      ])
+    ).toThrow(/crosses parent boundary/);
+  });
 });
 
 describe("analyzeQuotes", () => {

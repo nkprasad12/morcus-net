@@ -224,6 +224,26 @@ export function formatRomanLawGutter(
 } {
   const dotId = secId.join(".");
   if (citationStyle !== "roman_law") {
+    const startsWithPage =
+      pageId.length > 0 && pageId.every((part, i) => secId[i] === part);
+    if (pageId.length > 0 && !startsWithPage) {
+      // Leaf-depth chunked range page within one parent (e.g. Servius Book 1,
+      // pageId=["1", "206"], secId=["1", "207"]): show local leaf "207" with
+      // prefix "1." just like the page's first row.
+      if (
+        pageId.length >= 2 &&
+        pageId.length === secId.length &&
+        pageId.slice(0, -1).every((part, i) => secId[i] === part)
+      ) {
+        const localId = secId[secId.length - 1] ?? "";
+        const prefix = dotId.slice(0, dotId.length - localId.length);
+        return { dotId, localId, prefix, aliasIds: [] };
+      }
+      // Range page spanning multiple fragments/pages/verses (e.g. pageId=["1"],
+      // secId=["2", "3"] or secId=["2"]): show the full citation ID in localId
+      // so mobile (.cite-prefix hidden) and desktop stay unambiguous.
+      return { dotId, localId: dotId, prefix: "", aliasIds: [] };
+    }
     const localTokens = secId.slice(pageId.length);
     const localId =
       localTokens.length > 0

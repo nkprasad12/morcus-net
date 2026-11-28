@@ -121,6 +121,7 @@ function assembleRowText(node: XmlNode | string): string {
       typeof child !== "string" &&
       previous instanceof XmlNode &&
       !childContent.endsWith("-") &&
+      !childContent.endsWith("\u2010") &&
       !isRaisedOrLowered(child)
     ) {
       childContent += " ";

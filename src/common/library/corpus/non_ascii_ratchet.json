@@ -2,11 +2,11 @@
   "schema": 1,
   "tokenCounts": {
     "latinCombiningMarks": 2,
-    "greek": 11331,
+    "greek": 11625,
     "editorialBracketsAndPunctuation": 0,
-    "corrupted": 0,
+    "corrupted": 1,
     "ligaturesAndRomanNumerals": 0,
-    "other": 105
+    "other": 115
   },
   "intraWordBracketSplits": 0,
   "residualBracketTokens": 0

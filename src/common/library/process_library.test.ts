@@ -16,6 +16,7 @@ import {
   urlify,
   urlifyAuthor,
 } from "@/common/library/library_slugs";
+import { ENABLED_PHI_WORKS } from "@/common/library/process_phi_json";
 import { parseRawXml } from "@/common/xml/xml_utils";
 import { replaceEnvVar } from "@/common/test_helpers";
 import {
@@ -38,6 +39,7 @@ const FAKE_MORCEUS_DATA_ROOT = "src/morceus/testdata";
 
 function setupFakePhiDir() {
   const testDataRoot = fs.mkdtempSync("phi-testdata-");
+  fs.mkdirSync(`${testDataRoot}/works`);
   replaceEnvVar("PHI_JSON_ROOT", testDataRoot);
 
   afterAll(() => {
@@ -234,6 +236,7 @@ describe("pinned slugs", () => {
     ]) {
       expect(
         onboarded.has(id) ||
+          ENABLED_PHI_WORKS.has(id) ||
           PINNED_PHASE_2B_WORKS.has(id) ||
           PINNED_NON_PERSEUS_WORKS.has(id)
       ).toBe(true);

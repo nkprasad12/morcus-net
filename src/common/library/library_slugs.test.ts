@@ -26,6 +26,10 @@ describe("urlifyAuthor", () => {
     ["Seneca, Lucius Annaeus", "seneca_younger"],
     ["Minucius Felix", "minucius_felix"],
     ["Vulgata Clementina", "vulgate"],
+    ["M. Terentius Varro", "varro"],
+    ["Publius Rutilius Lupus", "rutilius_lupus"],
+    ["Philumenus medicus", "philumenus"],
+    ["Pseudo-Cicero", "pseudo_cicero"],
   ])("maps %s to %s", (author, slug) => {
     expect(urlifyAuthor(author)).toBe(slug);
   });

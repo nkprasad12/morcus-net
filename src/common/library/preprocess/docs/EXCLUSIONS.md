@@ -6,15 +6,15 @@
 
 **Summary:** 334 Perseus Latin files. 284 are onboarded (`LatinWorks`). The other **50** are listed here:
 
-- **Group A — served elsewhere (43 files):** 19 served by Hypotactic, 12 by PHI JSON, and 12 superseded editions of works we already serve.
-- **Group B — deferred (6 files):** distinct works not yet served, blocked on structure or markup support.
+- **Group A — served elsewhere (44 files):** 19 served by Hypotactic, 13 by PHI JSON, and 12 superseded editions of works we already serve.
+- **Group B — deferred (5 files):** distinct works not yet served, blocked on structure or markup support.
 - **Group C — policy review (1 file):** Bede, held back on scope (post-classical), not on technical capability.
 
 When a Group B or C work is onboarded, delete its row here, and remove it from `NOT_YET_ONBOARDED` in the census ratchet if it is listed there.
 
 ---
 
-## Group A — served elsewhere (43 files)
+## Group A — served elsewhere (44 files)
 
 ### A.1 Served by Hypotactic (19 files)
 
@@ -45,24 +45,25 @@ Hypotactic serves these texts macronized and metrically scanned, so the Perseus 
 > [!NOTE]
 > Hypotactic does not label _Carmen Saeculare_: it appears as Odes `4.16` (page index 103, beginning _Phoebe silvarumque potens Diana_). A reader looking for it by title won't find it in the TOC. Fixing that is a Hypotactic-side labelling change, not a reason to onboard the Perseus file.
 
-### A.2 Served by PHI JSON (12 files)
+### A.2 Served by PHI JSON (13 files)
 
-`phi-json-lat1348.001` (`/work/suetonius/de_vita_caesarum`, Ihm) ships all twelve lives, one TOC group each (`Jul` … `Dom`), so the per-life Perseus files (also Ihm) are not onboarded.
+`phi-json-lat1348.001` (`/work/suetonius/de_vita_caesarum`, Ihm) ships all twelve lives, one TOC group each (`Jul` … `Dom`), so the per-life Perseus files (also Ihm) are not onboarded. `phi-json-lat1014.002` (`/work/seneca_elder/controversiae_excerpta`, H. J. Müller 1887) serves Seneca the Elder's _Controversiae_ (excerpta).
 
-| Work ID                       | Author    | Title               | Perseus editor | Served as                        |
-| ----------------------------- | --------- | ------------------- | -------------- | -------------------------------- |
-| `phi1348.abo011.perseus-lat2` | Suetonius | _Divus Iulius_      | Maximilian Ihm | `phi-json-lat1348.001`, `Jul.*`  |
-| `phi1348.abo012.perseus-lat2` | Suetonius | _Divus Augustus_    | Maximilian Ihm | `phi-json-lat1348.001`, `Aug.*`  |
-| `phi1348.abo013.perseus-lat2` | Suetonius | _Tiberius_          | Maximilian Ihm | `phi-json-lat1348.001`, `Tib.*`  |
-| `phi1348.abo014.perseus-lat2` | Suetonius | _C. Caligula_       | Maximilian Ihm | `phi-json-lat1348.001`, `Cal.*`  |
-| `phi1348.abo015.perseus-lat2` | Suetonius | _Divus Claudius_    | Maximilian Ihm | `phi-json-lat1348.001`, `Cl.*`   |
-| `phi1348.abo016.perseus-lat2` | Suetonius | _Nero_              | Maximilian Ihm | `phi-json-lat1348.001`, `Nero.*` |
-| `phi1348.abo017.perseus-lat2` | Suetonius | _Galba_             | Maximilian Ihm | `phi-json-lat1348.001`, `Gal.*`  |
-| `phi1348.abo018.perseus-lat2` | Suetonius | _Otho_              | Maximilian Ihm | `phi-json-lat1348.001`, `Otho.*` |
-| `phi1348.abo019.perseus-lat2` | Suetonius | _Vitellius_         | Maximilian Ihm | `phi-json-lat1348.001`, `Vit.*`  |
-| `phi1348.abo020.perseus-lat2` | Suetonius | _Divus Vespasianus_ | Maximilian Ihm | `phi-json-lat1348.001`, `Ves.*`  |
-| `phi1348.abo021.perseus-lat2` | Suetonius | _Divus Titus_       | Maximilian Ihm | `phi-json-lat1348.001`, `Tit.*`  |
-| `phi1348.abo022.perseus-lat2` | Suetonius | _Domitianus_        | Maximilian Ihm | `phi-json-lat1348.001`, `Dom.*`  |
+| Work ID                       | Author           | Title                      | Perseus editor  | Served as                                                                         |
+| ----------------------------- | ---------------- | -------------------------- | --------------- | --------------------------------------------------------------------------------- |
+| `phi1348.abo011.perseus-lat2` | Suetonius        | _Divus Iulius_             | Maximilian Ihm  | `phi-json-lat1348.001`, `Jul.*`                                                   |
+| `phi1348.abo012.perseus-lat2` | Suetonius        | _Divus Augustus_           | Maximilian Ihm  | `phi-json-lat1348.001`, `Aug.*`                                                   |
+| `phi1348.abo013.perseus-lat2` | Suetonius        | _Tiberius_                 | Maximilian Ihm  | `phi-json-lat1348.001`, `Tib.*`                                                   |
+| `phi1348.abo014.perseus-lat2` | Suetonius        | _C. Caligula_              | Maximilian Ihm  | `phi-json-lat1348.001`, `Cal.*`                                                   |
+| `phi1348.abo015.perseus-lat2` | Suetonius        | _Divus Claudius_           | Maximilian Ihm  | `phi-json-lat1348.001`, `Cl.*`                                                    |
+| `phi1348.abo016.perseus-lat2` | Suetonius        | _Nero_                     | Maximilian Ihm  | `phi-json-lat1348.001`, `Nero.*`                                                  |
+| `phi1348.abo017.perseus-lat2` | Suetonius        | _Galba_                    | Maximilian Ihm  | `phi-json-lat1348.001`, `Gal.*`                                                   |
+| `phi1348.abo018.perseus-lat2` | Suetonius        | _Otho_                     | Maximilian Ihm  | `phi-json-lat1348.001`, `Otho.*`                                                  |
+| `phi1348.abo019.perseus-lat2` | Suetonius        | _Vitellius_                | Maximilian Ihm  | `phi-json-lat1348.001`, `Vit.*`                                                   |
+| `phi1348.abo020.perseus-lat2` | Suetonius        | _Divus Vespasianus_        | Maximilian Ihm  | `phi-json-lat1348.001`, `Ves.*`                                                   |
+| `phi1348.abo021.perseus-lat2` | Suetonius        | _Divus Titus_              | Maximilian Ihm  | `phi-json-lat1348.001`, `Tit.*`                                                   |
+| `phi1348.abo022.perseus-lat2` | Suetonius        | _Domitianus_               | Maximilian Ihm  | `phi-json-lat1348.001`, `Dom.*`                                                   |
+| `phi1014.phi002.perseus-lat1` | Seneca the Elder | _Controversiae_ (excerpta) | A. G. Kiessling | `phi-json-lat1014.002` (`/work/seneca_elder/controversiae_excerpta`, Müller 1887) |
 
 ### A.3 Superseded editions (12 files)
 
@@ -85,23 +86,22 @@ We serve one edition per work. These are the other editions of works we already 
 
 ---
 
-## Group B — deferred: structure or markup support pending (6 files)
+## Group B — deferred: structure or markup support pending (5 files)
 
 Distinct works with no other source in the library. Each is blocked on the V1 failure from the survey.
 
-All six are deferred deliberately, for one of two reasons:
+All five are deferred deliberately, for one of two reasons:
 
 - **Waiting on the Perseus review (4):** Ausonius' _Caesares_, _Cento Nuptialis_ and _Protrepticus_, and Claudian's _Carmina minora_. Each would need a new rule in the shared citation code (or, for _Carmina minora_, invented citation ids), and Perseus's per-textgroup review, which restructures exactly these files, has not reached Ausonius or Claudian. At its current pace (~8 files a month, ~250 files left; see [UPSTREAM.md §5](UPSTREAM.md)) that review is **years away**, so treat this deferral as indefinite. No other source covers them: Hypotactic has no Ausonius or Claudian, and the Latin Library has only 3 of the 52 _Carmina minora_ and none of these Ausonius works.
-- **Deferred by choice (2):** Sidonius' _Carmina_ and Seneca the Elder's _Controversiae_ (excerpta). Neither has been reviewed upstream, and no Perseus branch is touching them, but each needs medium-sized local work (mixed verse/prose sections; uneven citation depth). The excerpta matter most: they are the only source in the library for _Controversiae_ books 3–6 and 8 (~11,600 words). Both are on the Latin Library, but without a named edition.
+- **Deferred by choice (1):** Sidonius' _Carmina_. It has not been reviewed upstream, and no Perseus branch is touching it, but it needs medium-sized local work (mixed verse/prose sections). It is on the Latin Library, without a named edition.
 
-| Work ID                         | Author           | Title                      | Editor             | Blocker                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------------------------- | ---------------- | -------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `phi1014.phi002.perseus-lat1`   | Seneca the Elder | _Controversiae_ (excerpta) | A. G. Kiessling    | Structure: ragged citation depth, `book.chapter.section` against the declared `book.chapter` (also the upstream typo `subtype="chaper"`; see [UPSTREAM.md §6.1](UPSTREAM.md#61-pending-upstream-fixes))                                                                                                                                                                       |
-| `stoa0045.stoa002.perseus-lat2` | Ausonius         | _De XII Caesaribus_        | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** Book 1 (_Monosticha_) holds poems 1–4; poem 5 (_Tetrasticha_) sits outside any book and is split into sections (`praef`, 1–12), mixing `book.poem.line` with `poem.section.line`.                                                                                                                                              |
-| `stoa0045.stoa003.perseus-lat2` | Ausonius         | _Cento Nuptialis_          | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** The prose _Parecbasis_ is a section `<div>` with no `@n`, and the preface is double-wrapped (section `praef` > numbered `praeface n="pr"`, not a citation level).                                                                                                                                                              |
-| `stoa0045.stoa016.perseus-lat2` | Ausonius         | _Epistulae_                | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** Section 22 holds numbered subsections `pr` (prose letter, `<p n>`) and `po` (the poem); the scheme declares only `section`.                                                                                                                                                                                                    |
-| `stoa0089.stoa001.perseus-lat2` | Claudian         | _Carmina Minora_           | Maurice Platnauer  | **Waiting on the Perseus review of Claudian.** 50 of 52 poems are fine. Poem 7 (_De quadriga marmorea_) is two 4-line epigrams as sections 1–2 whose lines restart at 1; poem 25 (_Epithalamium Palladii_) is a `praef` poem plus a main poem with no `@n`. Both are one level deeper than the collection's `poem.line`, and any local fix would mean inventing citation ids. |
-| `stoa0261.stoa001.perseus-lat1` | Sidonius         | _Carmina_                  | W. B. Anderson     | Structure: `div2[@type='section']` with no `@n` under `l \| div2[@type='section']`; ragged depth                                                                                                                                                                                                                                                                              |
+| Work ID                         | Author   | Title               | Editor             | Blocker                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | -------- | ------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stoa0045.stoa002.perseus-lat2` | Ausonius | _De XII Caesaribus_ | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** Book 1 (_Monosticha_) holds poems 1–4; poem 5 (_Tetrasticha_) sits outside any book and is split into sections (`praef`, 1–12), mixing `book.poem.line` with `poem.section.line`.                                                                                                                                              |
+| `stoa0045.stoa003.perseus-lat2` | Ausonius | _Cento Nuptialis_   | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** The prose _Parecbasis_ is a section `<div>` with no `@n`, and the preface is double-wrapped (section `praef` > numbered `praeface n="pr"`, not a citation level).                                                                                                                                                              |
+| `stoa0045.stoa016.perseus-lat2` | Ausonius | _Epistulae_         | H. G. Evelyn-White | **Waiting on the Perseus review of Ausonius.** Section 22 holds numbered subsections `pr` (prose letter, `<p n>`) and `po` (the poem); the scheme declares only `section`.                                                                                                                                                                                                    |
+| `stoa0089.stoa001.perseus-lat2` | Claudian | _Carmina Minora_    | Maurice Platnauer  | **Waiting on the Perseus review of Claudian.** 50 of 52 poems are fine. Poem 7 (_De quadriga marmorea_) is two 4-line epigrams as sections 1–2 whose lines restart at 1; poem 25 (_Epithalamium Palladii_) is a `praef` poem plus a main poem with no `@n`. Both are one level deeper than the collection's `poem.line`, and any local fix would mean inventing citation ids. |
+| `stoa0261.stoa001.perseus-lat1` | Sidonius | _Carmina_           | W. B. Anderson     | Structure: `div2[@type='section']` with no `@n` under `l \| div2[@type='section']`; ragged depth                                                                                                                                                                                                                                                                              |
 
 ---
 

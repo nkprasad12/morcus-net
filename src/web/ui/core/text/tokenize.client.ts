@@ -88,6 +88,8 @@ const INLINE_STYLE_CLASSES = new Set([
   "superscript",
   // Uncertain letters inside a word (`comba<unclear>e</unclear>pumam`).
   "reader-unclear",
+  // Servius Danielis (Auctus) scholia spans (`{43}`), indexed in corpus.
+  "reader-servius-auctus",
 ]);
 
 /**

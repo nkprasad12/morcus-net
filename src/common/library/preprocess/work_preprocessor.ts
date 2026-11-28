@@ -28,17 +28,113 @@ function formatPageTitle(
   return formatSectionPath(textParts, pageId, citationStyle);
 }
 
+const IRREGULAR_PART_PLURALS: ReadonlyMap<string, string> = new Map([
+  ["sententia", "Sententiae"],
+  ["dictum", "Dicta"],
+  ["lemma", "Lemmata"],
+]);
+
+function pluralizePartName(partName: string): string {
+  const irregular = IRREGULAR_PART_PLURALS.get(partName.toLowerCase());
+  if (irregular !== undefined) {
+    return irregular;
+  }
+  const capitalized = partName.charAt(0).toUpperCase() + partName.slice(1);
+  return `${capitalized}s`;
+}
+
 /**
- * The title of a page holding a run of lines, e.g. `Lines 1–414`, from the
- * local ids of its citable rows; `undefined` if it has none.
+ * Formats a range title for a chunked page, e.g. `Lines 1–414`,
+ * `Fragments 1–30`, `Pages 1–20`, or `Line 1` when `first === last`.
  */
-function formatLineRangeTitle(lineIds: string[]): string | undefined {
-  const first = lineIds[0];
-  const last = lineIds[lineIds.length - 1];
-  if (first === undefined || last === undefined) {
+function formatRangePartTitle(
+  partName: string,
+  first: string,
+  last: string
+): string {
+  const singular = partName.charAt(0).toUpperCase() + partName.slice(1);
+  return first === last
+    ? `${singular} ${first}`
+    : `${pluralizePartName(partName)} ${first}–${last}`;
+}
+
+/**
+ * Formats the title of a chunked range page from the full `secId`s of its
+ * citable rows, or returns `undefined` if the page is not a range page.
+ */
+function formatChunkedPageTitle(
+  pageId: string[],
+  textParts: string[],
+  citableSecIds: string[][],
+  isLineOnly: boolean,
+  citationStyle?: CitationStyle
+): string | undefined {
+  if (citableSecIds.length === 0) {
     return undefined;
   }
-  return first === last ? `Line ${first}` : `Lines ${first}–${last}`;
+  const first = citableSecIds[0];
+  const last = citableSecIds[citableSecIds.length - 1];
+
+  if (isLineOnly && pageId.length === textParts.length) {
+    return formatRangePartTitle("Line", first[0], last[0]);
+  }
+
+  // 1-level range page spanning multiple top-level units (e.g. Fragments 1–30,
+  // Pages 1–20, Sections 1–5).
+  if (textParts.length === 1) {
+    if (first[0] !== last[0]) {
+      return formatRangePartTitle(textParts[0], first[0], last[0]);
+    }
+    return undefined;
+  }
+
+  // Multi-level range page chunked at leaf depth (e.g. Book 1, Verses 1–200).
+  if (pageId.length === textParts.length) {
+    const parentPrefix = pageId.slice(0, -1);
+    const firstLeaf = first[first.length - 1];
+    const lastLeaf = last[last.length - 1];
+    if (firstLeaf !== lastLeaf) {
+      const parentLabel = formatSectionPath(
+        textParts,
+        parentPrefix,
+        citationStyle
+      );
+      const leafRange = formatRangePartTitle(
+        textParts[textParts.length - 1],
+        firstLeaf,
+        lastLeaf
+      );
+      return parentLabel ? `${parentLabel}, ${leafRange}` : leafRange;
+    }
+    return undefined;
+  }
+
+  // Multi-level range page spanning multiple parents at page depth
+  // (e.g. `["Fragment", "line"]` with `pageId = ["1"]` covering Fragments 1–30).
+  const depth = pageId.length;
+  if (depth > 0 && depth < textParts.length) {
+    const firstAtDepth = first[depth - 1];
+    const lastAtDepth = last[depth - 1];
+    if (
+      firstAtDepth !== undefined &&
+      lastAtDepth !== undefined &&
+      firstAtDepth !== lastAtDepth
+    ) {
+      const parentPrefix = pageId.slice(0, depth - 1);
+      const parentLabel =
+        parentPrefix.length > 0
+          ? formatSectionPath(textParts, parentPrefix, citationStyle)
+          : "";
+      const partRange = formatRangePartTitle(
+        textParts[depth - 1],
+        firstAtDepth,
+        lastAtDepth
+      );
+      return parentLabel ? `${parentLabel}, ${partRange}` : partRange;
+    }
+  }
+
+  return undefined;
 }
 
 /**
@@ -159,6 +255,9 @@ function findShallowLeafRow(
 }
 
 function getSectionLocalId(secId: string[], pageId: string[]): string {
+  if (pageId.length > 0 && !pageId.every((part, i) => secId[i] === part)) {
+    return secId.join(".");
+  }
   const localTokens = secId.slice(pageId.length);
   return localTokens.length > 0
     ? localTokens.join(".")
@@ -340,7 +439,8 @@ function needsWordBreak(previous: XmlNode, next: XmlNode): boolean {
     after.trim().length > 0 &&
     !/\s$/.test(before) &&
     !/^\s/.test(after) &&
-    !before.endsWith("-")
+    !before.endsWith("-") &&
+    !before.endsWith("\u2010")
   );
 }
 
@@ -360,6 +460,7 @@ const KIND_HTML: Readonly<
   "cast-person": { tag: "div", className: "reader-cast-person" },
   "role-name": { tag: "span", className: "reader-role-name italic" },
   unclear: { tag: "span", className: "reader-unclear" },
+  "servius-auctus": { tag: "span", className: "reader-servius-auctus" },
 };
 
 /**
@@ -816,7 +917,8 @@ export function preprocessWorkToV2(
 
   // A work cited by line alone is one page (see `divideWork`), titled by its
   // line range in both the page header and the table of contents.
-  const isLineOnly = textParts.length === 1 && textParts[0] === "line";
+  const isLineOnly =
+    textParts.length === 1 && textParts[0].toLowerCase() === "line";
   const tocLabels = new Map<string, string>();
 
   const v2Pages: V2PreprocessedPage[] = [];
@@ -835,7 +937,7 @@ export function preprocessWorkToV2(
 
     const singleSectionsHtml: string[] = [];
     const citationIds: string[] = [];
-    const citationLocalIds: string[] = [];
+    const citableSecIds: string[][] = [];
     const usedAnchorIds = new Set<string>();
     const textNotes = createNoteCollector(work.notes, "n", "numeric");
     const translationNotes = createNoteCollector(
@@ -844,7 +946,8 @@ export function preprocessWorkToV2(
       "alpha"
     );
 
-    const lineNumbering = new VerseLineNumbering();
+    let lineNumbering = new VerseLineNumbering();
+    let prevVerseParent: string | undefined = undefined;
     const antilabe = new AntilabeSteps(work.rows.slice(startIdx, endIdx));
 
     for (let j = startIdx; j < endIdx; j++) {
@@ -855,7 +958,10 @@ export function preprocessWorkToV2(
         citationStyle,
         textParts
       );
-      const isFullDepthLeaf = secId.length === textParts.length;
+      const isHeadingRow =
+        node.name === "head" || node.getAttr("sectionHead") === "1";
+      const isFullDepthLeaf =
+        secId.length === textParts.length && !isHeadingRow;
       const isRomanLawLeaf =
         citationStyle === "roman_law" &&
         secId.length > pageId.length &&
@@ -875,21 +981,32 @@ export function preprocessWorkToV2(
       // line, so its label always shows and it does not count towards the
       // every-fifth-line numbering. Nor is a cited prose paragraph (Rule F in
       // `cite_structure.ts`: Ausonius' prose letters, cited `pr.1`, `pr.2`).
-      const isLatentVerseLabel =
+      let isLatentVerseLabel = false;
+      if (
         isVerseWork &&
         isFullDepthLeaf &&
         isLeafRow &&
-        node.getAttr("para") !== "1" &&
-        !lineNumbering.shows(localId, node);
+        node.getAttr("para") !== "1"
+      ) {
+        const verseParent =
+          secId.length > 1 ? secId.slice(0, -1).join(".") : "";
+        if (prevVerseParent !== undefined && verseParent !== prevVerseParent) {
+          lineNumbering = new VerseLineNumbering();
+        }
+        prevVerseParent = verseParent;
+        const verseLeafId = secId[secId.length - 1] ?? localId;
+        isLatentVerseLabel = !lineNumbering.shows(verseLeafId, node);
+      }
       const anchorClass = isLatentVerseLabel
         ? "section-anchor latent"
         : "section-anchor";
 
       const extraAnchorSpans: string[] = [];
+      const isFirstAnchorForId = isLeafRow && !usedAnchorIds.has(dotId);
       if (isLeafRow) {
         usedAnchorIds.add(dotId);
         citationIds.push(dotId);
-        citationLocalIds.push(localId);
+        citableSecIds.push(secId);
         for (const aliasId of aliasIds) {
           if (!usedAnchorIds.has(aliasId)) {
             usedAnchorIds.add(aliasId);
@@ -914,7 +1031,7 @@ export function preprocessWorkToV2(
       const sectionClass = isVerseWork
         ? "reader-section section-verse"
         : "reader-section";
-      const idAttr = isLeafRow ? ` id="sec-${dotId}"` : "";
+      const idAttr = isFirstAnchorForId ? ` id="sec-${dotId}"` : "";
 
       singleSectionsHtml.push(
         `<div class="${sectionClass}"${idAttr}>${gutterHtml}<div class="reader-passage">${latinHtml}</div></div>`
@@ -925,13 +1042,17 @@ export function preprocessWorkToV2(
       citationIds[0] ?? "",
       citationIds[citationIds.length - 1] ?? "",
     ];
-    // Set after the rows, since a line-only work's title names its line range.
+    // Set after the rows, since a range page's title names its covered range.
+    const chunkedTitle = formatChunkedPageTitle(
+      pageId,
+      textParts,
+      citableSecIds,
+      isLineOnly,
+      citationStyle
+    );
     const pageTitle =
-      isLineOnly && pageId.length === textParts.length
-        ? formatLineRangeTitle(citationLocalIds) ??
-          formatPageTitle(pageId, textParts, citationStyle)
-        : formatPageTitle(pageId, textParts, citationStyle);
-    if (isLineOnly) {
+      chunkedTitle ?? formatPageTitle(pageId, textParts, citationStyle);
+    if (isLineOnly || chunkedTitle !== undefined) {
       tocLabels.set(dotPageId, pageTitle);
     }
 
