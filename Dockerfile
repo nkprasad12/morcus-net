@@ -68,7 +68,10 @@ COPY --from=builder /morcus/src/morceus src/morceus
 RUN for d in dbs corpus library_processed morceus; do \
       mkdir -p "/layers/$d/morcus/build" && mv "build/$d" "/layers/$d/morcus/build/"; \
     done
-RUN chown -R node:node /morcus
+# Chown the staged trees here (where `/etc/passwd` exists) so the `--link`
+# copies below preserve `node:node` without passing named `--chown` to `--link`
+# (which fails under BuildKit's `docker-container` driver with `invalid user index -1`).
+RUN chown -R node:node /morcus /layers/*/morcus
 # Normalise mtimes (including on the `morcus` and `build` parent directories)
 # so that a layer's bytes depend only on the file contents.
 RUN find /layers/ -exec touch -h -amt 200001010000.00 {} +
@@ -83,10 +86,10 @@ FROM node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a
 # a directory that doesn't exist yet makes Docker create it with a fresh mtime,
 # which changes the layer's digest on every build. Each tree already contains
 # its parent directories (with normalised mtimes) instead.
-COPY --chown=node:node --from=layers --link /layers/dbs/ /
-COPY --chown=node:node --from=layers --link /layers/corpus/ /
-COPY --chown=node:node --from=layers --link /layers/library_processed/ /
-COPY --chown=node:node --from=layers --link /layers/morceus/ /
+COPY --from=layers --link /layers/dbs/ /
+COPY --from=layers --link /layers/corpus/ /
+COPY --from=layers --link /layers/library_processed/ /
+COPY --from=layers --link /layers/morceus/ /
 # Code, the client bundle, and the small per-build files (e.g. the commit ID),
 # which change on every build.
 COPY --chown=node:node --from=layers /morcus /morcus
