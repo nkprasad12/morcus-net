@@ -413,7 +413,7 @@ describe("UI V2 Bundle Budget", () => {
       expect(formatted).toContain(`${chunkName}:`);
       const cb = V2_BUNDLE_BUDGET.chunks[chunkName];
       expect(formatted).toContain(
-        `(budget: < ${kb(cb.maxBrotliBytes)} kB brotli)`
+        `(budget: <= ${kb(cb.maxBrotliBytes)} kB brotli)`
       );
     }
     expect(formatted).toContain("Per-route JS:");
@@ -422,7 +422,7 @@ describe("UI V2 Bundle Budget", () => {
     }
     expect(formatted).toContain("CSS:");
     expect(formatted).toContain(
-      `(budget: < ${kb(V2_BUNDLE_BUDGET.maxCssBrotliBytes)} kB brotli)`
+      `(budget: <= ${kb(V2_BUNDLE_BUDGET.maxCssBrotliBytes)} kB brotli)`
     );
   });
 

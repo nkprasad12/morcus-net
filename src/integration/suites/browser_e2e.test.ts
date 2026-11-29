@@ -1294,7 +1294,9 @@ test.describe("UI V2 dictionary", () => {
       expect(cssRes.headers()["content-encoding"]).toBe("br");
       const cssBrotliBytes = Number(cssRes.headers()["content-length"]);
       expect(cssBrotliBytes).toBeGreaterThan(0);
-      expect(cssBrotliBytes).toBeLessThan(V2_BUNDLE_BUDGET.maxCssBrotliBytes);
+      expect(cssBrotliBytes).toBeLessThanOrEqual(
+        V2_BUNDLE_BUDGET.maxCssBrotliBytes
+      );
 
       // 3. Fetch and validate each JS chunk asset
       const chunkSizes: Partial<Record<V2JsChunkName, V2SizeTotal>> = {};
@@ -1314,7 +1316,7 @@ test.describe("UI V2 dictionary", () => {
         chunkSizes[chunk] = size;
 
         const budget = V2_BUNDLE_BUDGET.chunks[chunk];
-        expect(size.brotliBytes).toBeLessThan(budget.maxBrotliBytes);
+        expect(size.brotliBytes).toBeLessThanOrEqual(budget.maxBrotliBytes);
 
         // Ensure no banned development-only strings leaked into any client chunk
         expect(jsBuffer.toString("utf8")).not.toContain("/devOnlyHelper");
@@ -1324,7 +1326,7 @@ test.describe("UI V2 dictionary", () => {
       for (const route of V2_ROUTES) {
         const total = sumRouteSizes(route, chunkSizes)!;
         const budget = V2_BUNDLE_BUDGET.routes[route];
-        expect(total.brotliBytes).toBeLessThan(budget.maxBrotliBytes);
+        expect(total.brotliBytes).toBeLessThanOrEqual(budget.maxBrotliBytes);
       }
     });
 

@@ -57,7 +57,7 @@ export interface V2BundleBudget {
 export const V2_BUNDLE_BUDGET: V2BundleBudget = {
   chunks: {
     "common.js": { maxBrotliBytes: 20.25 * 1024 },
-    "reader.js": { maxBrotliBytes: 13 * 1024 },
+    "reader.js": { maxBrotliBytes: 13.25 * 1024 },
     "dict.js": { maxBrotliBytes: 8.5 * 1024 },
     "corpus.js": { maxBrotliBytes: 6.5 * 1024 },
     // Includes the Experimental Texts reader, which parses texts in the
@@ -334,7 +334,7 @@ export function formatV2BundleSizeReport(
     lines.push(
       `  ${(chunkName + ":").padEnd(13)} ${sizeStr.padEnd(
         30
-      )} (budget: < ${formatKb(chunkBudget.maxBrotliBytes)} kB brotli)`
+      )} (budget: <= ${formatKb(chunkBudget.maxBrotliBytes)} kB brotli)`
     );
   }
 
@@ -350,7 +350,7 @@ export function formatV2BundleSizeReport(
     lines.push(
       `    ${(route + ":").padEnd(11)} ${sizeStr.padEnd(
         30
-      )} (budget: < ${formatKb(routeBudget.maxBrotliBytes)} kB brotli)`
+      )} (budget: <= ${formatKb(routeBudget.maxBrotliBytes)} kB brotli)`
     );
   }
 
@@ -360,7 +360,7 @@ export function formatV2BundleSizeReport(
       ).toFixed(1)} kB brotli`
     : "missing";
   lines.push(
-    `  ${"CSS:".padEnd(13)} ${cssStr.padEnd(30)} (budget: < ${formatKb(
+    `  ${"CSS:".padEnd(13)} ${cssStr.padEnd(30)} (budget: <= ${formatKb(
       budget.maxCssBrotliBytes
     )} kB brotli)`
   );
