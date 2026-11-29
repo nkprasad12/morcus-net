@@ -34,6 +34,7 @@ const LIBRARY_AUTHOR_DISPLAY_NAMES: Readonly<Record<string, string>> = {
  * praenomen rather than the familiar name a reader looks under.
  */
 const LIBRARY_AUTHOR_SORT_KEYS: Readonly<Record<string, string>> = {
+  "Lucius Ampelius": "Ampelius",
   "Decimus Magnus Ausonius": "Ausonius",
   "Marcus Porcius Cato (Cato the Elder)": "Cato",
   "Quintus Curtius Rufus": "Curtius Rufus",
@@ -44,9 +45,11 @@ const LIBRARY_AUTHOR_SORT_KEYS: Readonly<Record<string, string>> = {
   "M. Tullius Cicero": "Cicero, M. Tullius",
   "Q. Tullius Cicero": "Cicero, Q. Tullius",
   "Titus Livius (Livy)": "Livy",
+  "Marcus Manilius": "Manilius",
   "Cornelius Nepos": "Nepos",
   "P. Ovidius Naso": "Ovid",
   "T. Maccius Plautus": "Plautus",
+  "Marcus Valerius Probus": "Probus",
   "Sextus Propertius": "Propertius",
   "C. Suetonius Tranquillus": "Suetonius",
   "Cornelius Tacitus": "Tacitus",

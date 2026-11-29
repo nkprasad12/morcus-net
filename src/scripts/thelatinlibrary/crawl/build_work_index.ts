@@ -96,13 +96,28 @@ export interface WorkIndexOverrides {
    * and `extraAuditPages`).
    */
   splitAuditEntries?: Record<string, AuditEntrySplit[]>;
+  /**
+   * Like `splitAuditEntries`, keyed by exact `ll_title` (for authors with
+   * multiple audit entries or single-page composites shared by multiple works,
+   * such as `nepos/nepos.fragmenta.shtml` or `appvergcomp.html`). Together the
+   * splits' distinct pages must equal the entry's distinct pages.
+   */
+  splitAuditEntriesByTitle?: Record<string, AuditEntrySplit[]>;
 }
 
 /** One work carved out of a bundled audit entry. */
 export interface AuditEntrySplit {
+  /** Overrides `ll_author` when a carved-out work has its own author (e.g. Cornelia). */
+  author?: string;
   title: string;
   /** Pages under `raw/` (e.g. `erasmus/moriae.shtml`). */
   pages: string[];
+  /** Optional explicit status override for this split (e.g. `"in_library"`). */
+  status?: SnapshotWorkStatus;
+  /** Optional explicit Perseus ID override (`null` clears the parent entry's ID). */
+  perseusId?: string | null;
+  /** Optional explicit word count for a work sliced out of a shared page. */
+  wordCount?: number;
 }
 
 /**
@@ -115,9 +130,21 @@ export function expandAuditEntries(
   entries: readonly AuditWorkEntry[],
   manifest: SnapshotManifest,
   overrides: WorkIndexOverrides = {}
-): { entry: AuditWorkEntry; pages: string[]; split: boolean }[] {
+): {
+  entry: AuditWorkEntry;
+  pages: string[];
+  split: boolean;
+  statusOverride?: SnapshotWorkStatus;
+  explicitWordCount?: number;
+}[] {
   const aliases = overrides.auditPathAliases ?? {};
-  const out: { entry: AuditWorkEntry; pages: string[]; split: boolean }[] = [];
+  const out: {
+    entry: AuditWorkEntry;
+    pages: string[];
+    split: boolean;
+    statusOverride?: SnapshotWorkStatus;
+    explicitWordCount?: number;
+  }[] = [];
   for (const entry of entries) {
     const resolved = (entry.ll_paths ?? []).map((p) =>
       resolveAuditPathToHtml(p, manifest, aliases)
@@ -133,35 +160,54 @@ export function expandAuditEntries(
     }
     const pages = [...new Set(resolved)];
 
-    const splits = overrides.splitAuditEntries?.[entry.ll_author];
+    const byTitleSplits = overrides.splitAuditEntriesByTitle?.[entry.ll_title];
+    const byAuthorSplits = overrides.splitAuditEntries?.[entry.ll_author];
+    const splits = byTitleSplits ?? byAuthorSplits;
     if (splits === undefined) {
       out.push({ entry, pages, split: false });
       continue;
     }
     const splitPages = splits.flatMap((s) => s.pages);
     const expected = [...pages].sort();
-    const actual = [...splitPages].sort();
-    if (
-      new Set(splitPages).size !== splitPages.length ||
-      expected.join("\n") !== actual.join("\n")
-    ) {
-      throw new Error(
-        `splitAuditEntries["${entry.ll_author}"] must list each of the ` +
-          `entry's pages exactly once.\n  entry: ${expected.join(", ")}\n` +
-          `  splits: ${actual.join(", ")}`
-      );
+    if (byTitleSplits !== undefined) {
+      const actualDistinct = [...new Set(splitPages)].sort();
+      if (expected.join("\n") !== actualDistinct.join("\n")) {
+        throw new Error(
+          `splitAuditEntriesByTitle["${entry.ll_title}"] must cover the ` +
+            `entry's exact page set.\n  entry: ${expected.join(", ")}\n` +
+            `  splits: ${actualDistinct.join(", ")}`
+        );
+      }
+    } else {
+      const actual = [...splitPages].sort();
+      if (
+        new Set(splitPages).size !== splitPages.length ||
+        expected.join("\n") !== actual.join("\n")
+      ) {
+        throw new Error(
+          `splitAuditEntries["${entry.ll_author}"] must list each of the ` +
+            `entry's pages exactly once.\n  entry: ${expected.join(", ")}\n` +
+            `  splits: ${actual.join(", ")}`
+        );
+      }
     }
     for (const split of splits) {
       out.push({
         entry: {
           ...entry,
+          ll_author: split.author ?? entry.ll_author,
           ll_title: split.title,
           ll_paths: split.pages,
           ll_file_count: split.pages.length,
-          ll_words: undefined,
+          ll_words: split.wordCount,
+          ...(split.perseusId !== undefined
+            ? { perseus_id: split.perseusId }
+            : {}),
         },
         pages: [...split.pages],
         split: true,
+        statusOverride: split.status,
+        explicitWordCount: split.wordCount,
       });
     }
   }
@@ -464,9 +510,11 @@ export function buildWorkIndex(
   const promotedByWorkId = new Map<string, PromotedWorkMeta>();
   const promotedBySourceUrl = new Map<string, PromotedWorkMeta>();
   const promotedByManifestPage = new Map<string, PromotedWorkMeta>();
+  const promotedByAuthorTitle = new Map<string, PromotedWorkMeta>();
 
   for (const pw of promotedWorks) {
     promotedByWorkId.set(pw.workId, pw);
+    promotedByAuthorTitle.set(`${pw.author}\0${pw.title}`, pw);
     if (pw.sourceUrl) {
       promotedBySourceUrl.set(pw.sourceUrl, pw);
     }
@@ -632,12 +680,30 @@ export function buildWorkIndex(
     },
   ];
 
-  for (const { bucket, defaultStatus, entries } of buckets) {
-    for (const { entry, pages: uniqueResolved, split } of expandAuditEntries(
+  // Count how many audit entries reference each page so composite pages shared
+  // across multiple works (e.g. `appvergcomp.html`) only match promoted works
+  // by `(author, title)`, never by bare page path.
+  const pageAuditCount = new Map<string, number>();
+  for (const { entries } of buckets) {
+    for (const { pages: resolved } of expandAuditEntries(
       entries,
       manifest,
       overrides
     )) {
+      for (const p of resolved) {
+        pageAuditCount.set(p, (pageAuditCount.get(p) ?? 0) + 1);
+      }
+    }
+  }
+
+  for (const { bucket, defaultStatus, entries } of buckets) {
+    for (const {
+      entry,
+      pages: uniqueResolved,
+      split,
+      statusOverride,
+      explicitWordCount,
+    } of expandAuditEntries(entries, manifest, overrides)) {
       const redundantSet = new Set<string>();
       for (const r of entry.redundant_files ?? []) {
         const rPath = typeof r === "string" ? r : r.path;
@@ -677,16 +743,20 @@ export function buildWorkIndex(
       for (const p of strippedPages) claimedPages.add(p);
 
       // Check if this work matches a promoted work in works/*.json (check both finalPages and strippedPages)
-      let matchedPromoted: PromotedWorkMeta | undefined;
-      for (const p of uniqueResolved) {
-        if (promotedByManifestPage.has(p)) {
-          matchedPromoted = promotedByManifestPage.get(p);
-          break;
-        }
-        const pageUrl = manifest[p]?.url;
-        if (pageUrl && promotedBySourceUrl.has(pageUrl)) {
-          matchedPromoted = promotedBySourceUrl.get(pageUrl);
-          break;
+      let matchedPromoted: PromotedWorkMeta | undefined =
+        promotedByAuthorTitle.get(`${entry.ll_author}\0${entry.ll_title}`);
+      if (matchedPromoted === undefined) {
+        for (const p of uniqueResolved) {
+          if ((pageAuditCount.get(p) ?? 0) > 1) continue;
+          if (promotedByManifestPage.has(p)) {
+            matchedPromoted = promotedByManifestPage.get(p);
+            break;
+          }
+          const pageUrl = manifest[p]?.url;
+          if (pageUrl && promotedBySourceUrl.has(pageUrl)) {
+            matchedPromoted = promotedBySourceUrl.get(pageUrl);
+            break;
+          }
         }
       }
 
@@ -738,8 +808,12 @@ export function buildWorkIndex(
         }
       }
 
-      let status: SnapshotWorkStatus = defaultStatus;
-      if (defaultStatus === "in_library" || matchedPromoted !== undefined) {
+      let status: SnapshotWorkStatus = statusOverride ?? defaultStatus;
+      if (
+        defaultStatus === "in_library" ||
+        statusOverride === "in_library" ||
+        matchedPromoted !== undefined
+      ) {
         status = "in_library";
       } else if (excluded) {
         status = "excluded";
@@ -780,7 +854,8 @@ export function buildWorkIndex(
         );
 
       const diskWords = countWordsOnDisk(rootDir, finalPages);
-      const wordCount = diskWords > 0 ? diskWords : entry.ll_words;
+      const wordCount =
+        explicitWordCount ?? (diskWords > 0 ? diskWords : entry.ll_words);
 
       const workEntry: SnapshotWorkEntry = {
         workId,

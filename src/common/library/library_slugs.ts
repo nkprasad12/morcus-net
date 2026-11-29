@@ -65,6 +65,11 @@ const AUTHOR_TO_URL_LOOKUP = new Map<string, string>([
   ["Sextus Pompeius Festus", "festus"],
   ["Quintus Terentius Scaurus", "terentius_scaurus"],
   ["Anonymi de Differentiis [Fronto]", "pseudo_fronto"],
+  // TheLatinLibrary Batch B authors
+  ["Marcus Manilius", "manilius"],
+  ["Lucius Ampelius", "ampelius"],
+  ["Pseudo-Sallust", "pseudo_sallust"],
+  ["Marcus Valerius Probus", "probus"],
 ]);
 
 /**

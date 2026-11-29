@@ -485,4 +485,190 @@ describe("build_work_index", () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  it("splits shared composite entries via splitAuditEntriesByTitle without clobbering siblings or candidates", () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tll-shared-"));
+    try {
+      const worksDir = path.join(tmpRoot, "works");
+      fs.mkdirSync(worksDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(worksDir, "thelatinlibrary-av-aetna.json"),
+        JSON.stringify({
+          workId: "thelatinlibrary-av-aetna",
+          author: "Appendix Vergiliana",
+          title: "Aetna",
+          source: { url: "https://www.thelatinlibrary.com/appvergcomp.html" },
+        })
+      );
+      fs.writeFileSync(
+        path.join(worksDir, "thelatinlibrary-av-priapeum.json"),
+        JSON.stringify({
+          workId: "thelatinlibrary-av-priapeum",
+          author: "Appendix Vergiliana",
+          title: "Priapeum 'Quid Hoc Novi Est?'",
+          source: { url: "https://www.thelatinlibrary.com/appvergcomp.html" },
+        })
+      );
+      fs.writeFileSync(
+        path.join(worksDir, "thelatinlibrary-cornelia-epistula.json"),
+        JSON.stringify({
+          workId: "thelatinlibrary-cornelia-epistula",
+          author: "Cornelia",
+          title: "Epistula",
+          source: {
+            url: "https://www.thelatinlibrary.com/nepos/nepos.fragmenta.shtml",
+          },
+        })
+      );
+
+      const manifest: SnapshotManifest = {
+        "appvergcomp.html": {
+          url: "https://www.thelatinlibrary.com/appvergcomp.html",
+          retrieved: "2026-10-31",
+          sha256: "abc",
+          provenance: "noStatement",
+          provenanceStatements: [],
+        },
+        "appverg.aetna.html": {
+          url: "https://www.thelatinlibrary.com/appverg.aetna.html",
+          retrieved: "2026-10-31",
+          sha256: "def",
+          provenance: "noStatement",
+          provenanceStatements: [],
+        },
+        "appverg.catalepton.html": {
+          url: "https://www.thelatinlibrary.com/appverg.catalepton.html",
+          retrieved: "2026-10-31",
+          sha256: "ghi",
+          provenance: "noStatement",
+          provenanceStatements: [],
+        },
+        "nepos/nepos.fragmenta.shtml": {
+          url: "https://www.thelatinlibrary.com/nepos/nepos.fragmenta.shtml",
+          retrieved: "2026-10-31",
+          sha256: "jkl",
+          provenance: "noStatement",
+          provenanceStatements: [],
+        },
+      };
+
+      const index = buildWorkIndex({
+        rootDir: tmpRoot,
+        manifest,
+        audit: {
+          present_same_works: [
+            {
+              ll_author: "Appendix Vergiliana",
+              ll_title: "Copa",
+              ll_paths: ["appvergcomp.txt"],
+              perseus_id: "phi0692.phi005.perseus-lat1",
+            },
+          ],
+          classical_and_late_antique_missing: [
+            {
+              ll_author: "Appendix Vergiliana",
+              ll_title: "Aetna",
+              ll_paths: ["appverg.aetna.txt", "appvergcomp.txt"],
+            },
+            {
+              ll_author: "Cornelius Nepos",
+              ll_title: "Fragmenta (Cornelia & Nepos)",
+              ll_paths: ["nepos/nepos.fragmenta.txt"],
+            },
+          ],
+          partial_coverage_works: [
+            {
+              ll_author: "Appendix Vergiliana",
+              ll_title: "Catalepton (incl. Priapeum 'Quid hoc novi est?')",
+              ll_paths: ["appverg.catalepton.txt", "appvergcomp.txt"],
+              perseus_id: "phi0692.phi009.perseus-lat1",
+            },
+          ],
+        },
+        overrides: {
+          promotedWorkPages: {
+            "thelatinlibrary-av-aetna": {
+              pages: ["appvergcomp.html"],
+              redundantOrAlternatePages: ["appverg.aetna.html"],
+            },
+          },
+          splitAuditEntriesByTitle: {
+            "Catalepton (incl. Priapeum 'Quid hoc novi est?')": [
+              {
+                title: "Catalepton",
+                pages: ["appverg.catalepton.html", "appvergcomp.html"],
+                status: "in_library",
+              },
+              {
+                title: "Priapeum 'Quid Hoc Novi Est?'",
+                pages: ["appvergcomp.html"],
+                perseusId: null,
+                wordCount: 233,
+              },
+            ],
+            "Fragmenta (Cornelia & Nepos)": [
+              {
+                author: "Cornelia",
+                title: "Epistula",
+                pages: ["nepos/nepos.fragmenta.shtml"],
+                wordCount: 263,
+              },
+              {
+                title: "De Historicis Latinis (Fragmenta)",
+                pages: ["nepos/nepos.fragmenta.shtml"],
+                wordCount: 115,
+              },
+            ],
+          },
+        },
+      });
+
+      const byTitle = new Map(index.works.map((w) => [w.title, w]));
+      expect(byTitle.get("Copa")?.workId).toBe("ll/appendix-vergiliana-copa");
+      expect(byTitle.get("Copa")?.status).toBe("in_library");
+
+      expect(byTitle.get("Aetna")?.workId).toBe("thelatinlibrary-av-aetna");
+      expect(byTitle.get("Aetna")?.status).toBe("in_library");
+      expect(byTitle.get("Aetna")?.redundantOrAlternatePages).toEqual([
+        "appverg.aetna.html",
+      ]);
+
+      expect(byTitle.get("Catalepton")?.workId).toBe(
+        "ll/appendix-vergiliana-catalepton"
+      );
+      expect(byTitle.get("Catalepton")?.status).toBe("in_library");
+      expect(byTitle.get("Catalepton")?.libraryWorkIds).toEqual([
+        "phi0692.phi009.perseus-lat1",
+      ]);
+
+      expect(byTitle.get("Priapeum 'Quid Hoc Novi Est?'")?.workId).toBe(
+        "thelatinlibrary-av-priapeum"
+      );
+      expect(byTitle.get("Priapeum 'Quid Hoc Novi Est?'")?.status).toBe(
+        "in_library"
+      );
+      expect(byTitle.get("Priapeum 'Quid Hoc Novi Est?'")?.pages).toEqual([
+        "appvergcomp.html",
+      ]);
+      expect(
+        byTitle.get("Priapeum 'Quid Hoc Novi Est?'")?.libraryWorkIds
+      ).toEqual(["thelatinlibrary-av-priapeum"]);
+      expect(byTitle.get("Priapeum 'Quid Hoc Novi Est?'")?.wordCount).toBe(233);
+
+      expect(byTitle.get("Epistula")?.workId).toBe(
+        "thelatinlibrary-cornelia-epistula"
+      );
+      expect(byTitle.get("Epistula")?.status).toBe("in_library");
+      expect(byTitle.get("Epistula")?.wordCount).toBe(263);
+
+      expect(byTitle.get("De Historicis Latinis (Fragmenta)")?.status).toBe(
+        "candidate"
+      );
+      expect(byTitle.get("De Historicis Latinis (Fragmenta)")?.wordCount).toBe(
+        115
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

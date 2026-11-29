@@ -34,12 +34,21 @@ import { convertDigestBook } from "@/scripts/thelatinlibrary/converters/digest";
 import { convertGaiusCommentary } from "@/scripts/thelatinlibrary/converters/gaius";
 import { convertIntegerChapters } from "@/scripts/thelatinlibrary/converters/integer_chapters";
 import {
+  convertParagraphSections,
+  convertSlicedFragments,
+} from "@/scripts/thelatinlibrary/converters/simple_prose";
+import { convertVersePage } from "@/scripts/thelatinlibrary/converters/verse";
+import {
+  AMPELIUS_PATCHES,
   APULEIUS_DE_DEO_SOCRATIS_PATCHES,
   APULEIUS_DE_MUNDO_PATCHES,
   FRONTINUS_AQUA_PATCHES,
   FRONTINUS_AQUA_REPLACE_ALL,
   HYGINUS_ASTRONOMIA_PATCHES,
+  MANILIUS_PATCHES,
   PLINY_PANEGYRICUS_PATCHES,
+  PROBUS_VITA_PERSII_PATCHES,
+  PSEUDO_SALLUST_PATCHES,
   type RepeatPatch,
   type SinglePatch,
 } from "@/scripts/thelatinlibrary/onboard_patches";
@@ -76,6 +85,12 @@ interface PageSpec {
    * uses `decodeLatinLibraryHtmlBytes` for Latin-1/Windows-1252 pages).
    */
   encoding?: "utf8" | "auto";
+  /**
+   * True when this page is a multi-work composite (e.g. `appvergcomp.html`)
+   * shared with other works, so onboarding does not stamp a single `workId`
+   * onto `manifest[page]`.
+   */
+  sharedPage?: boolean;
 }
 
 interface WorkSpec {
@@ -464,6 +479,169 @@ const WORKS: WorkSpec[] = [
       },
     ],
   },
+  // Verified pre-1931 editions: Book 1 I. van Wageningen (Teubner, 1915);
+  // Books 2–5 A. E. Housman editio maior (1912, 1916, 1920, 1930).
+  {
+    workId: "thelatinlibrary-manilius-astronomica",
+    author: "Marcus Manilius",
+    title: "Astronomica",
+    sourceUrl: BASE_URL + "manilius.html",
+    textParts: ["book", "line"],
+    pages: [1, 2, 3, 4, 5].map((n) => ({
+      page: `manilius${n}.html`,
+      convert: (html: string) =>
+        convertVersePage(html, {
+          book: n,
+          lineNumbering: n === 1 ? "inline_brackets" : "marginal_font",
+          // Source marks transposed [724] on phys 722, but omits [721] (phys 724)
+          // and [726] (phys 727) where sequential numbering resumes.
+          ...(n === 1 ? { lineIdOverrides: { 724: "721", 727: "726" } } : {}),
+        }),
+      patches: MANILIUS_PATCHES[n],
+    })),
+  },
+  // Verified pre-1931 edition: E. Wölfflin (Leipzig, Teubner, 1854/1873).
+  {
+    workId: "thelatinlibrary-ampelius-libermemorialis",
+    author: "Lucius Ampelius",
+    title: "Liber Memorialis",
+    sourceUrl: BASE_URL + "ampelius.shtml",
+    textParts: ["chapter"],
+    pages: [
+      {
+        page: "ampelius.shtml",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, {
+            label: "Liber Memorialis",
+            allowLeadingPr: true,
+            allowBracketedRoman: true,
+          }),
+        patches: AMPELIUS_PATCHES,
+      },
+    ],
+  },
+  // Verified pre-1931 19th-century archaizing edition (pre-Kurfess).
+  // Preserves TheLatinLibrary's traditional manuscript order: Epistola I
+  // (sall.ep1.html, 13 chs.) then Epistola II (sall.ep2.html, 8 chs.).
+  {
+    workId: "thelatinlibrary-pseudosallust-epistulaeadcaesarem",
+    author: "Pseudo-Sallust",
+    title: "Epistulae ad Caesarem",
+    sourceUrl: BASE_URL + "sall.html",
+    textParts: ["letter", "chapter"],
+    pages: [
+      {
+        page: "sall.ep1.html",
+        encoding: "auto",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, {
+            book: 1,
+            label: "Epistula I",
+            allowPlainRoman: true,
+          }),
+        patches: PSEUDO_SALLUST_PATCHES[1],
+      },
+      {
+        page: "sall.ep2.html",
+        convert: (html: string) =>
+          convertBoldRomanChapters(html, {
+            book: 2,
+            label: "Epistula II",
+            allowPlainRoman: true,
+          }),
+        patches: PSEUDO_SALLUST_PATCHES[2],
+      },
+    ],
+  },
+  // Verified pre-1931 Appendix Vergiliana / Poetae Latini Minores anthology.
+  {
+    workId: "thelatinlibrary-appendixvergiliana-aetna",
+    author: "Appendix Vergiliana",
+    title: "Aetna",
+    sourceUrl: BASE_URL + "appvergcomp.html",
+    textParts: ["line"],
+    pages: [
+      {
+        page: "appvergcomp.html",
+        sharedPage: true,
+        convert: (html: string) =>
+          convertVersePage(html, { sectionHeading: "AETNA" }),
+      },
+    ],
+  },
+  // Verified pre-1931 Appendix Vergiliana / Poetae Latini Minores anthology.
+  {
+    workId: "thelatinlibrary-appendixvergiliana-derosisnascentibus",
+    author: "Appendix Vergiliana",
+    title: "De Rosis Nascentibus",
+    sourceUrl: BASE_URL + "appvergcomp.html",
+    textParts: ["line"],
+    pages: [
+      {
+        page: "appvergcomp.html",
+        sharedPage: true,
+        convert: (html: string) =>
+          convertVersePage(html, { sectionHeading: "DE ROSIS NASCENTIBVS" }),
+      },
+    ],
+  },
+  // Verified pre-1931 Appendix Vergiliana / Poetae Latini Minores anthology.
+  {
+    workId: "thelatinlibrary-appendixvergiliana-priapeumquidhocnoviest",
+    author: "Appendix Vergiliana",
+    title: "Priapeum 'Quid Hoc Novi Est?'",
+    sourceUrl: BASE_URL + "appvergcomp.html",
+    textParts: ["line"],
+    pages: [
+      {
+        page: "appvergcomp.html",
+        sharedPage: true,
+        convert: (html: string) =>
+          convertVersePage(html, {
+            sectionHeading: "PRIAPEVM 'QVID HOC NOVI EST?'",
+          }),
+      },
+    ],
+  },
+  // Verified pre-1931 Nepos fragments text (Part I only; excludes Part II).
+  {
+    workId: "thelatinlibrary-cornelia-epistula",
+    author: "Cornelia",
+    title: "Epistula",
+    sourceUrl: BASE_URL + "nepos/nepos.fragmenta.shtml",
+    textParts: ["fragment"],
+    pages: [
+      {
+        page: "nepos/nepos.fragmenta.shtml",
+        sharedPage: true,
+        convert: (html: string) =>
+          convertSlicedFragments(html, {
+            label: "Cornelia Epistula",
+            startHeadingPrefix: "I. Verba ex epistula Corneliae",
+            stopHeadingPrefix: "II. ",
+          }),
+      },
+    ],
+  },
+  // Verified pre-1931 edition: F. Bücheler (1893) / C. L. Roth (Teubner, 1904).
+  {
+    workId: "thelatinlibrary-probus-vitapersii",
+    author: "Marcus Valerius Probus",
+    title: "Vita Persii",
+    sourceUrl: BASE_URL + "suetonius/suet.persius.html",
+    textParts: ["chapter", "section"],
+    pages: [
+      {
+        page: "suetonius/suet.persius.html",
+        convert: (html: string) =>
+          convertParagraphSections(html, {
+            prefixId: "1",
+            label: "Vita Persii",
+          }),
+        patches: PROBUS_VITA_PERSII_PATCHES,
+      },
+    ],
+  },
 ];
 
 interface ManifestEntry {
@@ -584,15 +762,17 @@ async function onboard(
       checks.push(line);
     }
     rows.push(...result.rows);
-    manifestUpdates[pageSpec.page] = {
-      url: BASE_URL + pageSpec.page,
-      retrieved,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      workId: spec.workId,
-      provenance: "noStatement",
-      provenanceStatements,
-      checks,
-    };
+    if (!pageSpec.sharedPage) {
+      manifestUpdates[pageSpec.page] = {
+        url: BASE_URL + pageSpec.page,
+        retrieved,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        workId: spec.workId,
+        provenance: "noStatement",
+        provenanceStatements,
+        checks,
+      };
+    }
   }
 
   const work: TheLatinLibraryWork = {

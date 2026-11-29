@@ -94,4 +94,46 @@ describe("convertBoldRomanChapters", () => {
       convertBoldRomanChapters(html, { allowLeadingPr: true })
     ).toThrow(/no chapters found/);
   });
+
+  it("supports bracketed bold Roman headings when allowBracketedRoman is enabled (Ampelius layout)", () => {
+    const html = page(`
+      <p><b>SALUTATIO.</b></p>
+      <p>Preface.</p>
+      <p><b>I. DE MVNDO</b></p>
+      <p>Mundus est universitas.</p>
+      <p><b>[II. DE SIGNIS]</b></p>
+      <p>Signa sunt duodecim.</p>
+      <p><b>&lt;III. DE VENTIS&gt;</b></p>
+      <p>Venti sunt quattuor.</p>
+    `);
+    const result = convertBoldRomanChapters(html, {
+      allowLeadingPr: true,
+      allowBracketedRoman: true,
+    });
+    expect(result.rows).toEqual([
+      [["pr"], "SALUTATIO. Preface."],
+      [["1"], "DE MVNDO Mundus est universitas."],
+      [["2"], "[DE SIGNIS] Signa sunt duodecim."],
+      [["3"], "<DE VENTIS> Venti sunt quattuor."],
+    ]);
+  });
+
+  it("supports plain (non-bold) Roman chapter headings when allowPlainRoman is enabled (Ps.-Sallust layout)", () => {
+    const html = page(`
+      <p>I. Scio ego, quam difficile sit.</p>
+      <p>Second paragraph of chapter one.</p>
+      <p>II. Equidem mihi decretum est.</p>
+    `);
+    const result = convertBoldRomanChapters(html, {
+      book: 1,
+      allowPlainRoman: true,
+    });
+    expect(result.rows).toEqual([
+      [
+        ["1", "1"],
+        "Scio ego, quam difficile sit. Second paragraph of chapter one.",
+      ],
+      [["1", "2"], "Equidem mihi decretum est."],
+    ]);
+  });
 });

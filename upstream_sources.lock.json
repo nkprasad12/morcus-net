@@ -77,7 +77,10 @@
       "branch": "master",
       "commit": "8c651f859f821f0868755596f1a513946ca25350",
       "env": "PATROLOGIA_LATINA_ROOT",
-      "sparsePaths": ["/edition_metadata_sorted.csv", "/data/"]
+      "sparsePaths": [
+        "/edition_metadata_sorted.csv",
+        "/data/"
+      ]
     },
     "gaffiot": {
       "repo": "https://github.com/nkprasad12/gaffiot.git",
@@ -89,7 +92,7 @@
     "thelatinlibrary": {
       "repo": "https://github.com/nkprasad12/TheLatinLibrary.git",
       "branch": "main",
-      "commit": "8201717e2507214c52980204e9791aaa919062e1",
+      "commit": "bbd8e82060240df11c3aaabc5b6d40db1bc116d6",
       "env": "THELATINLIBRARY_ROOT"
     },
     "modern-douay-rheims": {

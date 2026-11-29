@@ -39,9 +39,20 @@ export interface BoldRomanChaptersOptions {
   label?: string;
   /** Whether unnumbered paragraphs before chapter `I.` become `"pr"`. */
   allowLeadingPr?: boolean;
+  /**
+   * Whether chapter numerals inside a leading `<b>` tag may be preceded by an
+   * editorial opening bracket `[` or `<` (e.g. Ampelius `[IV. ...]`, `<XLV. ...>`).
+   */
+  allowBracketedRoman?: boolean;
+  /**
+   * Whether plain (non-bold) leading Roman numerals (`<p>I. ...`) also open
+   * chapters (e.g. Ps.-Sallust `sall.ep1.html`, `sall.ep2.html`).
+   */
+  allowPlainRoman?: boolean;
 }
 
 const LEADING_ROMAN_MARKER = /^([IVXLC]+)\.(?:\s|$)/;
+const LEADING_BRACKETED_ROMAN_MARKER = /^([[<]?)([IVXLC]+)\.(?:\s|$)/;
 
 /**
  * Returns the first visible child element of `p` if it is a `<b>` or
@@ -67,7 +78,12 @@ export function convertBoldRomanChapters(
   html: string,
   options: BoldRomanChaptersOptions = {}
 ): PageConversion {
-  const { book, allowLeadingPr = false } = options;
+  const {
+    book,
+    allowLeadingPr = false,
+    allowBracketedRoman = false,
+    allowPlainRoman = false,
+  } = options;
   const label = options.label ?? (book !== undefined ? `Book ${book}` : "Page");
   const content = readPageContent(html, label);
   if (content.nav !== undefined) {
@@ -100,11 +116,31 @@ export function convertBoldRomanChapters(
   for (const p of content.paragraphs) {
     const pText = textOf(p);
     const bold = leadingBoldElement(p);
-    const boldMatch =
-      bold !== undefined ? LEADING_ROMAN_MARKER.exec(textOf(bold)) : null;
+    let openBracket = "";
+    let numeral: string | undefined;
 
-    if (boldMatch !== null) {
-      const numeral = boldMatch[1];
+    if (bold !== undefined) {
+      const boldText = textOf(bold);
+      if (allowBracketedRoman) {
+        const m = LEADING_BRACKETED_ROMAN_MARKER.exec(boldText);
+        if (m !== null) {
+          openBracket = m[1];
+          numeral = m[2];
+        }
+      } else {
+        const m = LEADING_ROMAN_MARKER.exec(boldText);
+        if (m !== null) {
+          numeral = m[1];
+        }
+      }
+    } else if (allowPlainRoman) {
+      const m = LEADING_ROMAN_MARKER.exec(pText);
+      if (m !== null) {
+        numeral = m[1];
+      }
+    }
+
+    if (numeral !== undefined) {
       const n = parseRoman(numeral);
       if (n === undefined) {
         fail(`${label}: invalid Roman chapter numeral '${numeral}.'.`);
@@ -122,13 +158,17 @@ export function convertBoldRomanChapters(
       } else {
         flush();
       }
-      const prefix = `${numeral}.`;
+      const prefix = `${openBracket}${numeral}.`;
       if (!pText.startsWith(prefix)) {
         fail(
           `${label}: chapter '${prefix}' is not at the start of its paragraph.`
         );
       }
-      const rest = pText.slice(prefix.length).trim();
+      const afterPrefix = pText.slice(prefix.length).trim();
+      const rest =
+        openBracket.length > 0 && afterPrefix.length > 0
+          ? `${openBracket}${afterPrefix}`
+          : afterPrefix;
       current = n;
       currentParts = rest.length > 0 ? [rest] : [];
       expected += 1;

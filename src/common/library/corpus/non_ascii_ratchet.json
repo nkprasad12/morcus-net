@@ -2,7 +2,7 @@
   "schema": 1,
   "tokenCounts": {
     "latinCombiningMarks": 2,
-    "greek": 14341,
+    "greek": 14344,
     "editorialBracketsAndPunctuation": 0,
     "corrupted": 9,
     "ligaturesAndRomanNumerals": 0,

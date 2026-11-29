@@ -785,3 +785,323 @@ export const APULEIUS_DE_MUNDO_PATCHES: [string, string, string][] = [
     "space before period (ch. 38)",
   ],
 ];
+
+export const MANILIUS_PATCHES: Record<number, SinglePatch[]> = {
+  1: [
+    [
+      "hoe sub pace vacat tantum;",
+      "hoc sub pace vacat tantum;",
+      "OCR typo hoe for hoc (1.13)",
+    ],
+    [
+      "quod solum novisse parum est. impensins ipsa",
+      "quod solum novisse parum est. impensius ipsa",
+      "OCR typo impensins for impensius (1.16)",
+    ],
+    [
+      "munere caelestum. quls enim condentibus illis",
+      "munere caelestum. quis enim condentibus illis",
+      "OCR typo quls for quis (1.26)",
+    ],
+    [
+      "postquam omnls caeli species",
+      "postquam omnis caeli species",
+      "OCR typo omnls for omnis (1.58)",
+    ],
+    [
+      "tempora nee similis umbras",
+      "tempora nec similis umbras",
+      "OCR typo nee for nec (1.71)",
+    ],
+    [
+      "advigilare sibi inssit fortuna premendo,",
+      "advigilare sibi iussit fortuna premendo,",
+      "OCR typo inssit for iussit (1.81)",
+    ],
+    [
+      "tune et lingua suas accepit barbara leges,",
+      "tunc et lingua suas accepit barbara leges,",
+      "OCR typo tune for tunc (1.85)",
+    ],
+    [
+      "caecaque materies caelun, perfecit et orbem;",
+      "caecaque materies caelum, perfecit et orbem;",
+      "OCR typo caelun for caelum (1.131)",
+    ],
+    [
+      "aut nrque terra patrem novit nec flamma nee aer",
+      "aut neque terra patrem novit nec flamma nec aer",
+      "OCR typos nrque for neque and nee for nec (1.137)",
+    ],
+    [
+      "huc illue agiles et servet",
+      "huc illuc agiles et servet",
+      "OCR typo illue for illuc (1.199)",
+    ],
+    [
+      "aeris et tote pariter sublata profundo",
+      "aeris et toto pariter sublata profundo",
+      "OCR typo tote for toto (1.203)",
+    ],
+    [
+      "undiquo surgentem pariter",
+      "undique surgentem pariter",
+      "OCR typo undiquo for undique (1.205)",
+    ],
+    [
+      "sed similis tote ore manet perque omnia par est.",
+      "sed similis toto ore manet perque omnia par est.",
+      "OCR typo tote for toto (1.213)",
+    ],
+    [
+      "illio orta dies sopitas excitat urbes",
+      "illic orta dies sopitas excitat urbes",
+      "OCR typo illio for illic (1.243)",
+    ],
+    [
+      "<font size=-1>[255]</FONT> summaque per varias",
+      "<font size=-1>[254]</FONT> summaque per varias",
+      "misprinted line marker [255] for [254] (1.254)",
+    ],
+    [
+      "qua duce per fiuctus Graiae dant vela carinae.",
+      "qua duce per fluctus Graiae dant vela carinae.",
+      "OCR typo fiuctus for fluctus (1.298)",
+    ],
+    [
+      "non apparentem pelago quaerentbus orbem.",
+      "non apparentem pelago quaerentibus orbem.",
+      "OCR typo quaerentbus for quaerentibus (1.302)",
+    ],
+    [
+      "hune inter mediumque orbem,",
+      "hunc inter mediumque orbem,",
+      "OCR typo hune for hunc (1.308)",
+    ],
+    [
+      "hine vicina polo Phoebique hinc proxima flammis;",
+      "hinc vicina polo Phoebique hinc proxima flammis;",
+      "OCR typo hine for hinc (1.311)",
+    ],
+    [
+      "dividit, ut tote cingentem corpore corpus",
+      "dividit, ut toto cingentem corpore corpus",
+      "OCR typo tote for toto (1.332)",
+    ],
+    [
+      "explicet et nodes sinuataque terga per orbes:",
+      "explicet et nodos sinuataque terga per orbes:",
+      "OCR typo nodes for nodos (1.333)",
+    ],
+    [
+      "tum nobills Argo",
+      "tum nobilis Argo",
+      "OCR typo nobills for nobilis (1.412)",
+    ],
+    [
+      "tum notins Piscis venti de nomine dictus",
+      "tum notius Piscis venti de nomine dictus",
+      "OCR typo notins for notius (1.438)",
+    ],
+    [
+      "sufferre incendia tants,",
+      "sufferre incendia tanta,",
+      "OCR typo tants for tanta (1.461)",
+    ],
+    [
+      "ut voluit eredi, qui primus moenia mundi",
+      "ut voluit credi, qui primus moenia mundi",
+      "OCR typo eredi for credi (1.486)",
+    ],
+    [
+      "cuisque dies reddit mundo",
+      "cuiusque dies reddit mundo",
+      "OCR typo cuisque for cuiusque (1.500)",
+    ],
+    [
+      "singula cum tantum teneant tantoquo ferantur",
+      "singula cum tantum teneant tantoque ferantur",
+      "OCR typo tantoquo for tantoque (1.559)",
+    ],
+    [
+      "hic iretum coit ipse sibi memor,",
+      "hic fretum coit ipse sibi memor,",
+      "OCR typo iretum for fretum (1.630)",
+    ],
+    [
+      "Sagittari laevam atque Saglttam.",
+      "Sagittari laevam atque Sagittam.",
+      "OCR typo Saglttam for Sagittam (1.691)",
+    ],
+    [
+      "Danaumque ad Pergava reges,",
+      "Danaumque ad Pergama reges,",
+      "OCR typo Pergava for Pergama (1.765)",
+    ],
+    [
+      "proceres, clarique MeteIli,",
+      "proceres, clarique Metelli,",
+      "OCR typo MeteIli (capital I) for Metelli (1.796)",
+    ],
+    [
+      "nubila cum Iongo cessant dispulsa sereno,",
+      "nubila cum longo cessant dispulsa sereno,",
+      "OCR typo Iongo (capital I) for longo (1.819)",
+    ],
+    [
+      "ossa verum lacerosque prius superastitit artus,",
+      "ossa virum lacerosque prius superastitit artus,",
+      "OCR typo verum for virum (1.911)",
+    ],
+    [
+      "dotali oommissa acie, repetitaque rerum",
+      "dotali commissa acie, repetitaque rerum",
+      "OCR typo oommissa for commissa (1.915)",
+    ],
+  ],
+  5: [
+    [
+      "extentis laqueare porfundum",
+      "extentis laqueare profundum",
+      "OCR typo porfundum for profundum (5.659)",
+    ],
+    [
+      "incautosque trahent macularum nemine thynnos.",
+      "incautosque trahent macularum nomine thynnos.",
+      "OCR typo nemine for nomine (5.663)",
+    ],
+  ],
+};
+
+export const AMPELIUS_PATCHES: SinglePatch[] = [
+  [
+    "ut inter siderum cursus ponere[n&gt;tur.",
+    "ut inter siderum cursus ponere&lt;n&gt;tur.",
+    "mismatched editorial bracket ponere[n>tur (ch. 2)",
+  ],
+  [
+    "dicitur, &lt;alter &gt; Bootes,",
+    "dicitur, &lt;alter&gt; Bootes,",
+    "stray space inside angle brackets (ch. 3)",
+  ],
+  [
+    "cuius ad sinistra[m&gt; clipeus appositus",
+    "cuius ad sinistra&lt;m&gt; clipeus appositus",
+    "mismatched editorial bracket sinistra[m> (ch. 8)",
+  ],
+  [
+    "edi[in Media&gt; ficata lapidibus candidis",
+    "edi[in Media]ficata lapidibus candidis",
+    "mismatched editorial bracket edi[in Media> ficata (ch. 8)",
+  ],
+  [
+    "non movet&lt;ur &gt;. Aedis Dianae",
+    "non movet&lt;ur&gt;. Aedis Dianae",
+    "stray space inside angle brackets (ch. 8)",
+  ],
+  [
+    "Cypro &lt;signum &gt; Signum Iovis",
+    "Cypro &lt;signum&gt; Signum Iovis",
+    "stray space inside angle brackets (ch. 8)",
+  ],
+  [
+    "<b>[IX. QVOT FERVNT VEL ESSE IOVIS VEL VBI; IN LOCO DEOS DEASQVE</B>",
+    "<b>[IX. QVOT FERVNT VEL ESSE IOVIS VEL VBI; IN LOCO DEOS DEASQVE]</B>",
+    "missing closing bracket on chapter IX heading",
+  ],
+  [
+    "transtulit &lt;ad Medos &gt; eosque",
+    "transtulit &lt;ad Medos&gt; eosque",
+    "stray space inside angle brackets (ch. 11)",
+  ],
+  [
+    "per annos septin&lt;gentos&gt;innisi fuerunt.",
+    "per annos septin&lt;gentos&gt; innisi fuerunt.",
+    "missing space after <gentos> (ch. 14)",
+  ],
+  [
+    "sub potestate[m&gt; sua&lt;m&gt; redegit",
+    "sub potestate&lt;m&gt; sua&lt;m&gt; redegit",
+    "mismatched editorial bracket potestate[m> (ch. 16)",
+  ],
+  [
+    "Hasdrubalem excepit copia[s&gt;que eius",
+    "Hasdrubalem excepit copia&lt;s&gt;que eius",
+    "mismatched editorial bracket copia[s>que (ch. 18)",
+  ],
+  [
+    "&lt;ut Romani ; sociale quod &gt; ut Romani",
+    "&lt;ut Romani; sociale quod&gt; ut Romani",
+    "stray spaces before semicolon and closing angle bracket (ch. 37)",
+  ],
+  [
+    "in urbe inter ob ; hac occasione",
+    "in urbe inter ob; hac occasione",
+    "stray space before semicolon (ch. 38)",
+  ],
+  [
+    "Scipio Africanus qui &gt;. Tertium Punicum",
+    "Scipio Africanus qui&gt;. Tertium Punicum",
+    "stray space inside angle brackets (ch. 42)",
+  ],
+];
+
+export const PSEUDO_SALLUST_PATCHES: Record<number, SinglePatch[]> = {
+  1: [
+    [
+      "in ea re maxume animum excercitato,",
+      "in ea re maxume animum exercitato,",
+      "OCR typo excercitato for exercitato (1.7)",
+    ],
+    [
+      "malitia praemiis excercetur.",
+      "malitia praemiis exercetur.",
+      "OCR typo excercetur for exercetur (1.8)",
+    ],
+    [
+      "bona fama eveniet. Se me illa magis cupido",
+      "bona fama eveniet. Sed me illa magis cupido",
+      "OCR typo Se for Sed (1.12)",
+    ],
+    [
+      "nos te genuimos fortissumi viri,",
+      "nos te genuimus fortissumi viri,",
+      "OCR typo genuimos for genuimus (1.13)",
+    ],
+    [
+      "tradidimus, patriam maxuma in terris;",
+      "tradidimus, patriam maxumam in terris;",
+      "OCR typo maxuma for maxumam (1.13)",
+    ],
+    [
+      "fama virtutuis tuae volitabit.",
+      "fama virtutis tuae volitabit.",
+      "OCR typo virtutuis for virtutis (1.13)",
+    ],
+  ],
+  2: [
+    [
+      "ad hoc victores pradam petunt,",
+      "ad hoc victores praedam petunt,",
+      "OCR typo pradam for praedam (2.1)",
+    ],
+    [
+      "omnesque victores divitas contemsisse,",
+      "omnesque victores divitias contemsisse,",
+      "OCR typo divitas for divitias (2.7)",
+    ],
+    [
+      "quae tibi placuerint, es dii immortales adprobent,",
+      "quae tibi placuerint, ea dii immortales adprobent,",
+      "OCR typo es dii for ea dii (2.8)",
+    ],
+  ],
+};
+
+export const PROBUS_VITA_PERSII_PATCHES: SinglePatch[] = [
+  [
+    "illa esse vera poemata, sua\nIudos diceret.",
+    "illa esse vera poemata, sua\nludos diceret.",
+    "OCR typo Iudos (capital I) for ludos",
+  ],
+];
