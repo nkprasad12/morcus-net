@@ -891,4 +891,154 @@ describe("processPhiJson", () => {
       ["10b", "span"],
     ]);
   });
+
+  it("aliases PHI author spellings to existing Morcus authors", () => {
+    const shortWork = createPhiWorkJson([[["1", "1"], "Arma virumque cano."]], {
+      authorCode: "0959",
+      workCode: "011",
+      workId: "phi-json-lat0959.011",
+      author: "Publius Ovidius Naso",
+      title: "Medea",
+      idtLevels: ["fragment", "verse"],
+    });
+    const convertedShort = convertRawPhi(shortWork);
+    expect(convertedShort.info.author).toBe("P. Ovidius Naso");
+  });
+
+  it("keeps short 3-level play/fragment/verse collections on a single page", () => {
+    const raw = createPhiWorkJson(
+      [
+        [["Ach", "1", "1"], "Primum fragmentum."],
+        [["Add", "1", "1"], "Secundum fragmentum."],
+        [["Agr", "1", "1"], "Tertium fragmentum."],
+      ],
+      {
+        authorCode: "0119",
+        workCode: "022",
+        workId: "phi-json-lat0119.022",
+        idtLevels: ["play", "fragment", "verse"],
+      }
+    );
+    const work = convertRawPhi(raw);
+    expect(work.textParts).toEqual(["Play", "Fragment", "line"]);
+    expect(work.pages).toHaveLength(1);
+    expect(work.pages[0].rows).toEqual([0, 3]);
+  });
+
+  it("enables all 396 strict-PD PHI works including Phases 3 & 4", () => {
+    expect(ENABLED_PHI_WORKS.size).toBe(396);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1518.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat0097.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat0890.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1285.001")).toBe(true);
+  });
+
+  it("forces verse mode for Plautus Argumenta (argument/line) and preserves line breaks", () => {
+    const raw = createPhiWorkJson(
+      [
+        [
+          ["ar1", "1"],
+          [{ text: "P", fonts: [1] }, "rofecto domino"],
+        ],
+        [
+          ["ar1", "2"],
+          [{ text: "E", fonts: [1] }, "mit atque curat"],
+        ],
+      ],
+      {
+        authorCode: "1234",
+        workCode: "013",
+        workId: "phi-json-lat1234.013",
+        idtLevels: ["argument", "line"],
+      }
+    );
+    const work = convertRawPhi(raw);
+    expect(work.textParts).toEqual(["Argument", "line"]);
+    expect(work.rows).toHaveLength(2);
+    expect(work.rows[0][0]).toEqual(["ar1", "1"]);
+    expect(work.rows[1][0]).toEqual(["ar1", "2"]);
+  });
+
+  it("wraps metrical scansion placeholders in kind=editorial so corpus excludes them", () => {
+    const raw = createPhiWorkJson(
+      [[["1", "1"], "– ⏑ ⏑ – arma virumque ⏔ cano"]],
+      {
+        authorCode: "0097",
+        workCode: "001",
+        workId: "phi-json-lat0097.001",
+        idtLevels: ["satire", "verse"],
+      }
+    );
+    const work = convertRawPhi(raw);
+    expect(work.rows[0][1].toString()).toContain(
+      '<span kind="editorial">⏑</span>'
+    );
+    expect(work.rows[0][1].toString()).toContain(
+      '<span kind="editorial">⏔</span>'
+    );
+    const corpusText = extractRowText(work.rows[0][1]);
+    expect(corpusText).not.toContain("⏑");
+    expect(corpusText).not.toContain("⏔");
+    expect(corpusText).toContain("arma virumque");
+    expect(corpusText).toContain("cano");
+  });
+
+  it("keeps short multi-level */Fragment prose works on one page and chunks long 3-level fragment works", () => {
+    const shortMulti = createPhiWorkJson(
+      [
+        [["1", "1", "1"], "Primum fragmentum libri primi."],
+        [["2", "1", "1"], "Primum fragmentum libri secundi."],
+        [["3", "1", "1"], "Primum fragmentum libri tertii."],
+      ],
+      {
+        authorCode: "0684",
+        workCode: "012",
+        workId: "phi-json-lat0684.012",
+        idtLevels: ["letter", "fragment", "line"],
+      }
+    );
+    const convertedShort = convertRawPhi(shortMulti);
+    expect(convertedShort.textParts).toEqual(["Letter", "Fragment"]);
+    expect(convertedShort.pages).toHaveLength(1);
+
+    // 300 rows (> 250 SHORT_RANGE_MAX_ROWS) in a 3-level Play/Fragment/line work
+    // must chunk by word target rather than falling back to 1 page per fragment.
+    const longThreeLevel = createPhiWorkJson(
+      Array.from({ length: 300 }, (_, i) => [
+        [`P${Math.floor(i / 50)}`, String((i % 50) + 1), "1"],
+        "Arma virumque cano Troiae qui primus ab oris",
+      ]),
+      {
+        authorCode: "0119",
+        workCode: "022",
+        workId: "phi-json-lat0119.022",
+        idtLevels: ["play", "fragment", "verse"],
+      }
+    );
+    const convertedLong = convertRawPhi(longThreeLevel);
+    expect(convertedLong.pages.length).toBeLessThanOrEqual(10);
+  });
+
+  it("deduplicates repeated 0xe3 witness citations across consecutive verse lines", () => {
+    const raw = createPhiWorkJson(
+      [
+        [["1", "1"], "Haec tibi, rex, Phoebus", { "0xe3": "Iul. Val. 1.23" }],
+        [["1", "2"], "Nomen si pergis aevo", { "0xe3": "Iul. Val. 1.23" }],
+        [["1", "3"], "urbs tibi condenda est", { "0xe3": "Iul. Val. 1.23" }],
+        [["2", "1"], "Prae cuncta vitae", { "0xe3": "Iul. Val. 1.23" }],
+      ],
+      {
+        authorCode: "1672",
+        workCode: "001",
+        workId: "phi-json-lat1672.001",
+        idtLevels: ["fragment", "line"],
+      }
+    );
+    const work = convertRawPhi(raw);
+    expect(work.rows[0][1].toString()).toContain("[Iul. Val. 1.23]");
+    expect(work.rows[1][1].toString()).not.toContain("[Iul. Val. 1.23]");
+    expect(work.rows[2][1].toString()).not.toContain("[Iul. Val. 1.23]");
+    // New parent ("2") re-prints its witness citation.
+    expect(work.rows[3][1].toString()).toContain("[Iul. Val. 1.23]");
+  });
 });

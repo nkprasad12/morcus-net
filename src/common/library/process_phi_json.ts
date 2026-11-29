@@ -16,6 +16,7 @@ import type {
 } from "@/common/library/library_types";
 import {
   ENABLED_PHI_WORKS,
+  PHI_AUTHOR_ALIASES,
   PHI_WORK_CONFIG,
   type PhiBoundaryCarryMode,
   type PhiCarryOverStats,
@@ -99,7 +100,7 @@ function resolveIdtLayout(raw: PhiWorkJson, config?: PhiWorkConfig): IdtLayout {
   const levels = raw.idtLevels;
   assert(levels.length > 0, `${raw.workId}: empty idtLevels`);
   const rawLeaf = levels[levels.length - 1].toLowerCase();
-  if (rawLeaf === "verse") {
+  if (rawLeaf === "verse" || config?.isVerse === true) {
     const defaultParts = [...levels.slice(0, -1).map(titleCase), "line"];
     return {
       textParts: config?.textParts ?? defaultParts,
@@ -130,10 +131,11 @@ function resolveIdtLayout(raw: PhiWorkJson, config?: PhiWorkConfig): IdtLayout {
 }
 
 function defaultBoundaryCarry(
-  rawLevels: readonly string[]
+  rawLevels: readonly string[],
+  isVerseWork: boolean
 ): PhiBoundaryCarryMode {
   const leaf = rawLevels[rawLevels.length - 1].toLowerCase();
-  if (leaf === "verse") {
+  if (isVerseWork) {
     return "word";
   }
   if (rawLevels.length === 1 && leaf === "line") {
@@ -165,7 +167,7 @@ function getDocumentInfo(
 ): DocumentInfo {
   return {
     title: config?.title ?? raw.title,
-    author: config?.author ?? raw.author,
+    author: config?.author ?? PHI_AUTHOR_ALIASES[raw.author] ?? raw.author,
     editor: config?.editor ?? raw.edition.editor,
     attribution: "publicDomain",
     workId: raw.workId,
@@ -189,7 +191,8 @@ export function convertRawPhiWithStats(raw: PhiWorkJson): {
   const config = PHI_WORK_CONFIG[raw.workId];
   const layout = resolveIdtLayout(raw, config);
   const boundaryCarry =
-    config?.boundaryCarry ?? defaultBoundaryCarry(raw.idtLevels);
+    config?.boundaryCarry ??
+    defaultBoundaryCarry(raw.idtLevels, layout.isVerseWork);
   const carryUnpunctuated = config?.carryUnpunctuated === true;
 
   // Index explicit non-contiguous ID resolutions and assert each matches once.
@@ -227,6 +230,8 @@ export function convertRawPhiWithStats(raw: PhiWorkJson): {
   let lastRawCitableKey: string | undefined = undefined;
   let lastResolvedCitableId: string[] | undefined = undefined;
   let singleLineRunId: string[] | undefined = undefined;
+  let lastVerseWitness: { parent: string; witness: string } | undefined =
+    undefined;
 
   // Intra-row hyphen merge state.
   let mergeNextLineWithoutSpace = false;
@@ -279,9 +284,10 @@ export function convertRawPhiWithStats(raw: PhiWorkJson): {
     }
 
     if (isHeading) {
-      // Headings reset carry-over and single-line prose collapse runs.
+      // Headings reset carry-over, single-line prose collapse runs, and verse witness dedup.
       mergeNextLineWithoutSpace = false;
       singleLineRunId = undefined;
+      lastVerseWitness = undefined;
       const headId = normalizedRawId.slice(
         0,
         Math.min(titleIdx, layout.textParts.length)
@@ -437,13 +443,35 @@ export function convertRawPhiWithStats(raw: PhiWorkJson): {
       continue;
     }
 
+    // Deduplicate repeated `0xe3` witness citations across consecutive verse
+    // lines under the same parent (with no intervening heading) so each witness
+    // appears once at the start of its fragment/run rather than on every line.
+    let rowWitnesses: string[] = [];
+    if (witness) {
+      if (layout.isVerseWork) {
+        const parent = rowId.length >= 2 ? rowId.slice(0, -1).join(".") : "";
+        if (
+          lastVerseWitness === undefined ||
+          lastVerseWitness.parent !== parent ||
+          lastVerseWitness.witness !== witness
+        ) {
+          rowWitnesses = [witness];
+        }
+        lastVerseWitness = { parent, witness };
+      } else {
+        rowWitnesses = [witness];
+      }
+    } else if (layout.isVerseWork) {
+      lastVerseWitness = undefined;
+    }
+
     pendingRows.push({
       id: rowId,
       rawKey,
       isHeading: false,
       runs,
       endsWithGap: isGapLine,
-      witnesses: witness ? [witness] : [],
+      witnesses: rowWitnesses,
     });
     mergeNextLineWithoutSpace = !isGapLine && endsWithTrailingHyphen(runs);
   }

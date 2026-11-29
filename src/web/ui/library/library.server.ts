@@ -27,6 +27,7 @@ const LIBRARY_AUTHOR_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   "Cato, Marcus Porcius": "Marcus Porcius Cato (Cato the Elder)",
   "Curtius Rufus, Quintus": "Quintus Curtius Rufus",
   "Florus, Lucius Annaeus": "Lucius Annaeus Florus",
+  "Didascaliae et Argum. in Plautum": "Didascaliae et Argumenta in Plautum",
 };
 
 /**
@@ -55,6 +56,9 @@ const LIBRARY_AUTHOR_SORT_KEYS: Readonly<Record<string, string>> = {
   "Cornelius Tacitus": "Tacitus",
   "Publius Terentius Afer (Terence)": "Terence",
   "Pompeius Trogus": "Trogus",
+  "Sextus Pompeius Festus": "Festus",
+  "Marcus Tullius Tiro": "Tiro",
+  "Sextus (vel Spurius) Ennius": "Ennius, Sextus",
 };
 
 /**
@@ -67,13 +71,25 @@ export function normalizeLibraryAuthorName(rawAuthor: string): string {
 }
 
 /**
+ * Leading Roman praenomina (full and abbreviated) stripped as a generic
+ * sort-key fallback so e.g. `"Quintus Ennius"` sorts under `"Ennius"` and
+ * `"Gaius Lucilius"` under `"Lucilius"` when not listed in
+ * `LIBRARY_AUTHOR_SORT_KEYS`.
+ */
+const LEADING_PRAENOMEN_RE =
+  /^(?:Imp\.\s+)?(?:A\.|Aulus|C\.|Gaius|Cn\.|Gnaeus|D\.|Decimus|L\.|Lucius|M\.|Marcus|P\.|Publius|Q\.|Quintus|Sex\.|Sextus|Ser\.|Servius|Sp\.|Spurius|T\.|Titus|Ti\.|Tiberius)\s+(?=[A-Za-z])/;
+
+/**
  * The key a `/library` author card sorts under, so praenomen-first display
- * names (`"Decimus Magnus Ausonius"`, `"M. Tullius Cicero"`) sort by the
- * familiar name (`"Ausonius"`, `"Cicero"`).
+ * names (`"Decimus Magnus Ausonius"`, `"M. Tullius Cicero"`, `"Quintus Ennius"`)
+ * sort by the familiar name (`"Ausonius"`, `"Cicero"`, `"Ennius"`).
  */
 export function authorSortKey(author: string): string {
   const normalized = normalizeLibraryAuthorName(author);
-  return LIBRARY_AUTHOR_SORT_KEYS[normalized] ?? normalized;
+  return (
+    LIBRARY_AUTHOR_SORT_KEYS[normalized] ??
+    normalized.replace(LEADING_PRAENOMEN_RE, "")
+  );
 }
 
 /**

@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "tokenCounts": {
-    "latinCombiningMarks": 2,
-    "greek": 14344,
+    "latinCombiningMarks": 7,
+    "greek": 14797,
     "editorialBracketsAndPunctuation": 0,
-    "corrupted": 9,
+    "corrupted": 14,
     "ligaturesAndRomanNumerals": 0,
-    "other": 226
+    "other": 254
   },
   "intraWordBracketSplits": 0,
   "residualBracketTokens": 0

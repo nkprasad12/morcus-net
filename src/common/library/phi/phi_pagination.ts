@@ -91,6 +91,32 @@ export function computeCardStarts(
     return buildTwoLevelFragmentCardStarts(rows, headingRows, 150);
   }
 
+  // Sparse multi-level `*/Fragment` prose collections (e.g. `Letter/Fragment`,
+  // `Work/Fragment`, `Book/Fragment`): keep short collections on one page so
+  // tiny books/letters don't explode; longer works (e.g. Sallust Historiae,
+  // Cicero Orat. deperd.) fall through to natural per-book/per-oration pages.
+  if (
+    n >= 2 &&
+    textParts[n - 1] === "Fragment" &&
+    rows.length <= SHORT_RANGE_MAX_ROWS &&
+    wordCount <= SHORT_RANGE_MAX_WORDS
+  ) {
+    return [{ id: [firstCitable[0][0]], rowIdx: 0 }];
+  }
+
+  // Sparse 3-level `*/Fragment/line` works (e.g. Plautus Fragmenta `Play/Fragment/line`,
+  // Varro Carmina `Book/Fragment/line`): keep short collections on a single page and
+  // chunk longer ones by top-level word target so 1-line fragments never explode.
+  if (n === 3 && textParts[1] === "Fragment") {
+    if (
+      rows.length <= SHORT_RANGE_MAX_ROWS &&
+      wordCount <= SHORT_RANGE_MAX_WORDS
+    ) {
+      return [{ id: [firstCitable[0][0]], rowIdx: 0 }];
+    }
+    return buildTopLevelWordCardStarts(rows, n, headingRows, 2500);
+  }
+
   return [];
 }
 
@@ -238,6 +264,63 @@ function buildTwoLevelFragmentCardStarts(
       rowsInChunk = i - boundary + 1;
     } else {
       rowsInChunk++;
+    }
+    currentTop = top;
+  }
+  return starts;
+}
+
+/**
+ * Packs top-level units (`id[0]`) of a multi-level fragment collection onto
+ * pages of ~`targetWords` words without splitting a top-level unit across pages.
+ */
+function buildTopLevelWordCardStarts(
+  rows: ProcessedWork2["rows"],
+  depth: number,
+  headingRows: ReadonlySet<number>,
+  targetWords: number
+): { id: string[]; rowIdx: number }[] {
+  const starts: { id: string[]; rowIdx: number }[] = [];
+  const usedIds = new Set<string>();
+  let wordsInChunk = 0;
+  let currentTop: string | undefined = undefined;
+
+  for (let i = 0; i < rows.length; i++) {
+    const [id, node] = rows[i];
+    const rowWords = estimateRowWordCount(node);
+    const isCitable = id.length === depth && !headingRows.has(i);
+    if (!isCitable) {
+      wordsInChunk += rowWords;
+      continue;
+    }
+    const top = id[0];
+    if (starts.length === 0) {
+      usedIds.add(top);
+      starts.push({ id: [top], rowIdx: 0 });
+      currentTop = top;
+      wordsInChunk = rowWords;
+      continue;
+    }
+    if (
+      top !== currentTop &&
+      wordsInChunk >= targetWords &&
+      !usedIds.has(top)
+    ) {
+      let boundary = i;
+      while (
+        boundary > starts[starts.length - 1].rowIdx + 1 &&
+        headingRows.has(boundary - 1)
+      ) {
+        boundary--;
+      }
+      usedIds.add(top);
+      starts.push({ id: [top], rowIdx: boundary });
+      wordsInChunk = 0;
+      for (let r = boundary; r <= i; r++) {
+        wordsInChunk += estimateRowWordCount(rows[r][1]);
+      }
+    } else {
+      wordsInChunk += rowWords;
     }
     currentTop = top;
   }

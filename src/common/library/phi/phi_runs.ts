@@ -17,6 +17,35 @@ const TERMINAL_PUNCT_RE = /[.;:!?]['"’”)\]]*$/;
 const EXACT_LACUNA_MARKERS = new Set(["*", "* * *", ". . ."]);
 const LACUNA_WITH_TRAILING_PUNCT_RE = /^(\* \* \*|\*|\. \. \.)(['"’”.,;:!?]+)$/;
 const METROLOGICAL_LINE_RE = /^[=\u2013\u2014\-·.,\s]+$/;
+const METRICAL_PLACEHOLDER_SPLIT_RE = /([\u23D1-\u23D9]+)/;
+
+function pushRunSplittingMetrical(
+  runs: TextRun[],
+  text: string,
+  editorial: boolean,
+  serviusAuctus: boolean,
+  fonts: PhiFontCode[]
+): void {
+  if (text.length === 0) {
+    return;
+  }
+  if (editorial || !METRICAL_PLACEHOLDER_SPLIT_RE.test(text)) {
+    runs.push({ text, editorial, serviusAuctus, fonts });
+    return;
+  }
+  for (const piece of text.split(METRICAL_PLACEHOLDER_SPLIT_RE)) {
+    if (piece.length === 0) {
+      continue;
+    }
+    const isMetrical = METRICAL_PLACEHOLDER_SPLIT_RE.test(piece);
+    runs.push({
+      text: piece,
+      editorial: isMetrical,
+      serviusAuctus,
+      fonts: [...fonts],
+    });
+  }
+}
 
 export interface TextRun {
   text: string;
@@ -39,30 +68,23 @@ export function containsLatinOrGreek(input: string): boolean {
 }
 
 export function normalizeLineContent(content: PhiLineContent): TextRun[] {
-  if (typeof content === "string") {
-    return content.length === 0
-      ? []
-      : [{ text: content, editorial: false, serviusAuctus: false, fonts: [] }];
-  }
   const runs: TextRun[] = [];
+  if (typeof content === "string") {
+    pushRunSplittingMetrical(runs, content, false, false, []);
+    return runs;
+  }
   for (const part of content) {
     if (typeof part === "string") {
-      if (part.length > 0) {
-        runs.push({
-          text: part,
-          editorial: false,
-          serviusAuctus: false,
-          fonts: [],
-        });
-      }
+      pushRunSplittingMetrical(runs, part, false, false, []);
     } else if (part.text.length > 0) {
       const scopes = part.scopes ?? [];
-      runs.push({
-        text: part.text,
-        editorial: scopes.includes(0) || scopes.includes(1),
-        serviusAuctus: scopes.includes(43),
-        fonts: part.fonts ? [...part.fonts] : [],
-      });
+      pushRunSplittingMetrical(
+        runs,
+        part.text,
+        scopes.includes(0) || scopes.includes(1),
+        scopes.includes(43),
+        part.fonts ? [...part.fonts] : []
+      );
     }
   }
   return runs;

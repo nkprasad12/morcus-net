@@ -776,5 +776,25 @@ describe("library SSR & client hydration", () => {
       expect(shownIds("younger")).toEqual(["sen1", "sen2"]);
       expect(shownIds("seneca")).toEqual(["sen3", "sen1", "sen2"]);
     });
+
+    it("strips leading Roman praenomina as a generic authorSortKey fallback", () => {
+      expect(authorSortKey("Quintus Ennius")).toBe("Ennius");
+      expect(authorSortKey("Gaius Lucilius")).toBe("Lucilius");
+      expect(authorSortKey("Lucius Accius")).toBe("Accius");
+      expect(authorSortKey("Marcus Pacuvius")).toBe("Pacuvius");
+      expect(authorSortKey("Sextus Turpilius")).toBe("Turpilius");
+      expect(authorSortKey("Sextus Pompeius Festus")).toBe("Festus");
+      expect(authorSortKey("Marcus Tullius Tiro")).toBe("Tiro");
+      expect(authorSortKey("Sextus (vel Spurius) Ennius")).toBe(
+        "Ennius, Sextus"
+      );
+      expect(
+        normalizeLibraryAuthorName("Didascaliae et Argum. in Plautum")
+      ).toBe("Didascaliae et Argumenta in Plautum");
+      expect(authorSortKey("Imp. Marcus Ulpius Traianus, Trajan")).toBe(
+        "Ulpius Traianus, Trajan"
+      );
+      expect(authorSortKey("Priapea")).toBe("Priapea");
+    });
   });
 });
