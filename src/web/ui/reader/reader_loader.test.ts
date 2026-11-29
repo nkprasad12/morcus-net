@@ -9,10 +9,12 @@ import { convertClementineVulgate } from "@/common/library/process_clementine_vu
 import { convertTheLatinLibraryWork } from "@/common/library/process_thelatinlibrary";
 import { getDifferentialCitationLabel } from "@/web/ui/reader/reader_types.server";
 import {
+  getV2LibrarySummaries,
   getV2Work,
   LEGACY_AUTHOR_SLUGS,
   resolvePageInWork,
   saveV2LibraryDb,
+  V2LibraryDbWriter,
 } from "@/web/ui/reader/reader_loader.server";
 import fs from "fs";
 import os from "os";
@@ -535,5 +537,176 @@ describe("resolvePageInWork sectionId", () => {
         vulgate.citationStyle
       )
     ).toBe("Psalm 22");
+  });
+});
+
+describe("V2LibraryDbWriter", () => {
+  let libDir = "";
+
+  beforeEach(() => {
+    libDir = fs.mkdtempSync(path.join(os.tmpdir(), "v2-db-writer-test-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(libDir, { recursive: true, force: true });
+  });
+
+  test("atomically commits library.db and assigns deterministic sort_order regardless of insertion order", async () => {
+    const vergil: V2PreprocessedWork = {
+      ...fakeWork("vergil.aeneid", "aeneid"),
+      author: "Vergil",
+      title: "Aeneid",
+      urlAuthor: "vergil",
+    };
+    const ciceroOff: V2PreprocessedWork = {
+      ...fakeWork("cicero.off", "de_officiis"),
+      author: "Cicero",
+      title: "De Officiis",
+      urlAuthor: "cicero",
+    };
+    const ciceroAm: V2PreprocessedWork = {
+      ...fakeWork("cicero.am", "de_amicitia"),
+      author: "Cicero",
+      title: "De Amicitia",
+      urlAuthor: "cicero",
+    };
+
+    const writer = new V2LibraryDbWriter(libDir);
+    writer.addWork(vergil);
+    writer.addWork(ciceroOff);
+    writer.addWork(ciceroAm);
+
+    // Final library.db must not exist until commit().
+    expect(fs.existsSync(path.join(libDir, "library.db"))).toBe(false);
+    expect(writer.workCount).toBe(3);
+
+    const summaries = writer.commit();
+    expect(summaries.map((s) => s.id)).toEqual([
+      "cicero.am",
+      "cicero.off",
+      "vergil.aeneid",
+    ]);
+
+    // No temp files left behind after commit.
+    expect(fs.readdirSync(libDir).filter((f) => f.includes(".tmp"))).toEqual(
+      []
+    );
+    expect(fs.existsSync(path.join(libDir, "library.db"))).toBe(true);
+
+    // Reloading from SQLite respects sort_order.
+    const loadedSummaries = await getV2LibrarySummaries(libDir);
+    expect(loadedSummaries.map((s) => s.id)).toEqual([
+      "cicero.am",
+      "cicero.off",
+      "vergil.aeneid",
+    ]);
+    const loaded = await getV2Work("vergil/aeneid", libDir);
+    expect(loaded?.id).toBe("vergil.aeneid");
+    expect(loaded?.pages[0].singleHtml).toContain("Marce fili");
+
+    // Further writes or commits after commit() throw.
+    expect(() => writer.addWork(vergil)).toThrow(/finalized/);
+    expect(() => writer.commit()).toThrow(/finalized/);
+  });
+
+  test("abort() cleans up temp files and preserves any previously committed library.db", async () => {
+    const initial = fakeWork("initial.work", "initial_work");
+    saveV2LibraryDb(libDir, [initial]);
+    expect((await getV2Work("initial.work", libDir))?.id).toBe("initial.work");
+
+    const writer = new V2LibraryDbWriter(libDir);
+    writer.addWork(fakeWork("uncommitted.work", "uncommitted_work"));
+    writer.abort();
+    // Second abort() is a safe no-op.
+    writer.abort();
+
+    expect(fs.readdirSync(libDir).filter((f) => f.includes(".tmp"))).toEqual(
+      []
+    );
+    expect((await getV2Work("initial.work", libDir))?.id).toBe("initial.work");
+    expect(await getV2Work("uncommitted.work", libDir)).toBeNull();
+  });
+
+  test("breaks (author, title) ties deterministically by code-unit id and produces byte-identical DBs across insertion orders", () => {
+    const phiSallust: V2PreprocessedWork = {
+      ...fakeWork("phi-json-lat0631.003", "historiae_phi"),
+      author: "Sallust",
+      title: "Historiae",
+      urlAuthor: "sallust",
+    };
+    const perseusSallust: V2PreprocessedWork = {
+      ...fakeWork("phi0631.phi003.perseus-lat2", "historiae_perseus"),
+      author: "Sallust",
+      title: "Historiae",
+      urlAuthor: "sallust",
+    };
+
+    const dirA = fs.mkdtempSync(path.join(os.tmpdir(), "v2-db-repro-a-"));
+    const dirB = fs.mkdtempSync(path.join(os.tmpdir(), "v2-db-repro-b-"));
+    try {
+      const writerA = new V2LibraryDbWriter(dirA);
+      writerA.addWork(phiSallust);
+      writerA.addWork(perseusSallust);
+      const summariesA = writerA.commit();
+
+      const writerB = new V2LibraryDbWriter(dirB);
+      writerB.addWork(perseusSallust);
+      writerB.addWork(phiSallust);
+      const summariesB = writerB.commit();
+
+      expect(summariesA.map((s) => s.id)).toEqual([
+        "phi-json-lat0631.003",
+        "phi0631.phi003.perseus-lat2",
+      ]);
+      expect(summariesB.map((s) => s.id)).toEqual(summariesA.map((s) => s.id));
+
+      const bytesA = fs.readFileSync(path.join(dirA, "library.db"));
+      const bytesB = fs.readFileSync(path.join(dirB, "library.db"));
+      expect(bytesA.equals(bytesB)).toBe(true);
+    } finally {
+      fs.rmSync(dirA, { recursive: true, force: true });
+      fs.rmSync(dirB, { recursive: true, force: true });
+    }
+  });
+
+  test("addWork rejects duplicate work IDs with a clear error", () => {
+    const writer = new V2LibraryDbWriter(libDir);
+    try {
+      const work = fakeWork("dup.work", "dup_work");
+      writer.addWork(work);
+      expect(() => writer.addWork(work)).toThrow(
+        /Duplicate work ID.*dup\.work/
+      );
+    } finally {
+      writer.abort();
+    }
+  });
+
+  test("commit() failure partway through cleans up all temp files", () => {
+    const writer = new V2LibraryDbWriter(libDir);
+    writer.addWork(fakeWork("commit.fail", "commit_fail"));
+    // Place a non-empty directory at the target path so fs.renameSync throws.
+    const blockerDir = path.join(libDir, "library.db");
+    fs.mkdirSync(blockerDir);
+    fs.writeFileSync(path.join(blockerDir, "keep"), "x");
+
+    expect(() => writer.commit()).toThrow();
+    expect(fs.readdirSync(libDir).filter((f) => f.includes(".tmp"))).toEqual(
+      []
+    );
+  });
+
+  test("overwrites leftover temp files from a previously interrupted run", () => {
+    fs.writeFileSync(path.join(libDir, "library.db.tmp"), "stale");
+    fs.writeFileSync(path.join(libDir, "library.db.vacuum.tmp"), "stale");
+
+    const writer = new V2LibraryDbWriter(libDir);
+    writer.addWork(fakeWork("fresh.work", "fresh_work"));
+    writer.commit();
+
+    expect(fs.readdirSync(libDir).filter((f) => f.includes(".tmp"))).toEqual(
+      []
+    );
+    expect(fs.existsSync(path.join(libDir, "library.db"))).toBe(true);
   });
 });

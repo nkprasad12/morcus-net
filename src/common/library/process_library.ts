@@ -43,7 +43,7 @@ import { MorceusCruncher } from "@/morceus/crunch";
 import { MorceusTables } from "@/morceus/cruncher_tables";
 import { CruncherOptions } from "@/morceus/cruncher_types";
 import { parseRomanNumeral } from "@/morceus/numerals/roman_numerals";
-import { saveV2LibraryDb } from "@/web/ui/reader/reader_loader.server";
+import { V2LibraryDbWriter } from "@/web/ui/reader/reader_loader.server";
 import fs from "fs";
 import path from "path";
 
@@ -194,8 +194,10 @@ export interface PreprocessPerseusOptions {
  * Runs the Perseus TEI files at `workPaths` through the reader pipeline:
  * parse → `processTei2` (with patches) → `preprocessWorkToV2`, attaching each
  * work's English translation. Translations are processed first so they can be
- * attached; they produce no V2 work of their own. Returns the ids of the files
- * that processed. Shared by `processLibrary` and `./morcus.sh library render`.
+ * attached; they produce no V2 work of their own, and are released as soon as
+ * their paired Latin work(s) finish `preprocessWorkToV2`. Returns the ids of
+ * the files that processed. Shared by `processLibrary` and
+ * `./morcus.sh library render`.
  */
 export function preprocessPerseusWorks(
   workPaths: string[],
@@ -204,15 +206,36 @@ export function preprocessPerseusWorks(
   const { patches, onProcessed, onV2Work, onError } = options;
   const workIds: string[] = [];
   const sortedWorks = workPaths
-    .map((p) => [p, pathToId(p)])
+    .map((p) => [p, pathToId(p)] as const)
     .sort((a) => (isTranslationId(a[1]) ? -1 : 1))
     .map((a) => a[0]);
+
+  // Track how many Latin works in this batch reference each translation so we
+  // can drop each parsed translation from memory as soon as it is no longer
+  // needed.
+  const remainingTranslationRefs = new Map<string, number>();
+  for (const workPath of sortedWorks) {
+    const workId = pathToId(workPath);
+    if (isTranslationId(workId)) continue;
+    const translationId = EnglishTranslations[workId];
+    if (translationId !== undefined) {
+      remainingTranslationRefs.set(
+        translationId,
+        (remainingTranslationRefs.get(translationId) ?? 0) + 1
+      );
+    }
+  }
+
   const translationDataById = new Map<string, TranslationInfo>();
   const translationWorksById = new Map<string, ProcessedWork2>();
 
   for (const workPath of sortedWorks) {
     // We should use the Perseus URN instead.
     const workId = pathToId(workPath);
+    const isTranslation = isTranslationId(workId);
+    const translationId = isTranslation
+      ? undefined
+      : EnglishTranslations[workId];
     try {
       const rawXml = parseRawXml(
         // fast-xml-parser has an option to skip the DOCTYPE, but it doesn't
@@ -222,7 +245,6 @@ export function preprocessPerseusWorks(
           keepWhitespace: true,
         }
       );
-      const translationId = EnglishTranslations[workId];
       const result = processTeiCts2(
         rawXml,
         workId,
@@ -230,9 +252,10 @@ export function preprocessPerseusWorks(
         translationId,
         readCtsMetadata(workPath)
       );
-      const isTranslation = isTranslationId(workId);
       result.info.isTranslation = isTranslation;
-      result.info.translationInfo = translationDataById.get(translationId);
+      result.info.translationInfo = translationId
+        ? translationDataById.get(translationId)
+        : undefined;
       result.info = decorateDocumentInfo(result.info);
       workIds.push(workId);
       onProcessed?.(result, isTranslation);
@@ -261,9 +284,22 @@ export function preprocessPerseusWorks(
         throw new Error(`${workId}: ${message}`, { cause: e });
       }
       onError(workId, e);
+    } finally {
+      if (!isTranslation && translationId !== undefined) {
+        const remaining =
+          (remainingTranslationRefs.get(translationId) ?? 1) - 1;
+        if (remaining <= 0) {
+          remainingTranslationRefs.delete(translationId);
+          translationWorksById.delete(translationId);
+          translationDataById.delete(translationId);
+        } else {
+          remainingTranslationRefs.set(translationId, remaining);
+        }
+      }
     }
   }
   translationWorksById.clear();
+  translationDataById.clear();
   return workIds;
 }
 
@@ -294,42 +330,49 @@ export async function processLibrary({
   fs.mkdirSync(corpusInputDir, { recursive: true });
   const patches = loadPatches();
   const allWorkIds: string[] = [];
-  const v2Works: V2PreprocessedWork[] = [];
+  const writer = new V2LibraryDbWriter(outputDir);
 
-  function processGenericWork(work: ProcessedWork2) {
-    const workId = work.info.workId;
-    work.info = decorateDocumentInfo(work.info);
-    saveAsCorpusInputWork(work, corpusInputDir);
-    const metadata = extractWorkMetadata(workId, work.info);
-    allWorkIds.push(workId);
-    v2Works.push(preprocessWorkToV2(work, metadata));
+  try {
+    const processGenericWork = (work: ProcessedWork2) => {
+      const workId = work.info.workId;
+      work.info = decorateDocumentInfo(work.info);
+      saveAsCorpusInputWork(work, corpusInputDir);
+      const metadata = extractWorkMetadata(workId, work.info);
+      allWorkIds.push(workId);
+      writer.addWork(preprocessWorkToV2(work, metadata));
+    };
+
+    processPhiJson().forEach(processGenericWork);
+    processHypotactic().forEach(processGenericWork);
+    processTheLatinLibrary(theLatinLibraryRoot).forEach(processGenericWork);
+    processGenericWork(processClementineVulgate(vulgatePath));
+
+    allWorkIds.push(
+      ...preprocessPerseusWorks(works, {
+        patches,
+        onProcessed: (work, isTranslation) => {
+          if (!isTranslation) {
+            saveAsCorpusInputWork(work, corpusInputDir);
+          }
+        },
+        onV2Work: (v2) => writer.addWork(v2),
+      })
+    );
+    const duplicateIds = allWorkIds.filter(
+      (id, i, arr) => arr.indexOf(id) !== i
+    );
+    assertEqual(
+      duplicateIds.length,
+      0,
+      "Duplicate work IDs found in library index"
+    );
+    writer.commit();
+    console.log(`Preprocessed ${writer.workCount} V2 works into ${outputDir}`);
+  } catch (err) {
+    writer.abort();
+    throw err;
   }
 
-  processPhiJson().forEach(processGenericWork);
-  processHypotactic().forEach(processGenericWork);
-  processTheLatinLibrary(theLatinLibraryRoot).forEach(processGenericWork);
-  processGenericWork(processClementineVulgate(vulgatePath));
-
-  allWorkIds.push(
-    ...preprocessPerseusWorks(works, {
-      patches,
-      onProcessed: (work, isTranslation) => {
-        if (!isTranslation) {
-          saveAsCorpusInputWork(work, corpusInputDir);
-        }
-      },
-      onV2Work: (v2) => v2Works.push(v2),
-    })
-  );
-  const duplicateIds = allWorkIds.filter((id, i, arr) => arr.indexOf(id) !== i);
-  assertEqual(
-    duplicateIds.length,
-    0,
-    "Duplicate work IDs found in library index"
-  );
-  saveV2LibraryDb(outputDir, v2Works);
-  console.log(`Preprocessed ${v2Works.length} V2 works into ${outputDir}`);
-  v2Works.length = 0;
   if (shouldBuildCorpus) {
     await buildCorpus(corpusInputDir);
   }

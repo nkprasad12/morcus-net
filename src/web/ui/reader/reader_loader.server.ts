@@ -7,6 +7,7 @@ import {
   V2PreprocessedWork,
   V2WorkSummary,
 } from "@/common/library/preprocess/preprocessed_types";
+import type { Statement } from "better-sqlite3";
 import { ReadOnlyDb } from "@/common/sql_helper";
 import { SqliteDb } from "@/common/sqlite/sql_db";
 import { preRenderTocItemsHtml } from "@/web/ui/reader/reader_toc.server";
@@ -250,6 +251,269 @@ function openLibraryStore(resultDir: string): LibraryStore | undefined {
   }
 }
 
+function removeDbFiles(dbPath: string): void {
+  for (const suffix of ["", "-wal", "-shm"]) {
+    const file = `${dbPath}${suffix}`;
+    if (fs.existsSync(file)) {
+      fs.unlinkSync(file);
+    }
+  }
+}
+
+function buildWorkSummary(v2Work: V2PreprocessedWork): V2WorkSummary {
+  const rawFirstPageId = v2Work.pages[0]?.id ?? [];
+  const firstPageId = Array.isArray(rawFirstPageId)
+    ? rawFirstPageId
+    : rawFirstPageId
+    ? rawFirstPageId.split(".")
+    : [];
+  return {
+    id: v2Work.id,
+    title: v2Work.title,
+    shortTitle: v2Work.shortTitle,
+    author: v2Work.author,
+    urlAuthor: v2Work.urlAuthor,
+    urlName: v2Work.urlName,
+    attribution: v2Work.attribution,
+    hasMacra: v2Work.hasMacra,
+    hasTranslation: v2Work.hasTranslation,
+    translator: v2Work.translator,
+    editor: v2Work.editor,
+    textParts: v2Work.textParts,
+    paginationDepth: v2Work.paginationDepth,
+    citationStyle: v2Work.citationStyle,
+    pageCount: v2Work.pages.length,
+    firstPageId,
+  };
+}
+
+/**
+ * Streaming writer for `library.db`. Writes each work and its pages directly
+ * into a temporary SQLite database inside a single transaction, retaining only
+ * lightweight `V2WorkSummary` metadata in memory until `commit()` assigns final
+ * `sort_order` values, compacts via `VACUUM INTO` for byte-reproducible B-tree
+ * layout regardless of insertion order, and atomically renames into place.
+ */
+export class V2LibraryDbWriter {
+  readonly #outputDir: string;
+  readonly #dbPath: string;
+  readonly #tmpPath: string;
+  readonly #vacuumPath: string;
+  readonly #db: SqliteDb;
+  readonly #insertWork: Statement<unknown[]>;
+  readonly #insertPage: Statement<unknown[]>;
+  readonly #updateSortOrder: Statement<unknown[]>;
+  readonly #summaries: V2WorkSummary[] = [];
+  readonly #seenIds = new Set<string>();
+  #inTransaction = false;
+  #closed = false;
+  #finalized = false;
+
+  constructor(outputDir: string) {
+    this.#outputDir = outputDir;
+    fs.mkdirSync(outputDir, { recursive: true });
+    this.#dbPath = path.join(outputDir, LIBRARY_DB);
+    this.#tmpPath = `${this.#dbPath}.tmp`;
+    this.#vacuumPath = `${this.#dbPath}.vacuum.tmp`;
+    removeDbFiles(this.#tmpPath);
+    removeDbFiles(this.#vacuumPath);
+
+    this.#db = SqliteDb.create(this.#tmpPath);
+    try {
+      this.#db.pragma("journal_mode = WAL");
+      this.#db.exec(
+        "CREATE TABLE works (" +
+          "id TEXT PRIMARY KEY, " +
+          "sort_order INTEGER NOT NULL, " +
+          "url_author TEXT NOT NULL, " +
+          "url_name TEXT NOT NULL, " +
+          "summary_json TEXT NOT NULL, " +
+          "work_json TEXT NOT NULL, " +
+          "toc_html TEXT NOT NULL" +
+          ") WITHOUT ROWID; " +
+          "CREATE TABLE pages (" +
+          "work_id TEXT NOT NULL, " +
+          "page_index INTEGER NOT NULL, " +
+          "single_html TEXT NOT NULL, " +
+          "notes_html TEXT, " +
+          "translation_html TEXT, " +
+          "PRIMARY KEY (work_id, page_index)" +
+          ") WITHOUT ROWID;"
+      );
+
+      this.#insertWork = this.#db.prepare(
+        "INSERT INTO works (id, sort_order, url_author, url_name, summary_json, work_json, toc_html) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      );
+      this.#insertPage = this.#db.prepare(
+        "INSERT INTO pages (work_id, page_index, single_html, notes_html, translation_html) VALUES (?, ?, ?, ?, ?)"
+      );
+      this.#updateSortOrder = this.#db.prepare(
+        "UPDATE works SET sort_order = ? WHERE id = ?"
+      );
+
+      this.#db.exec("BEGIN");
+      this.#inTransaction = true;
+    } catch (err) {
+      this.abort();
+      throw err;
+    }
+  }
+
+  get workCount(): number {
+    return this.#summaries.length;
+  }
+
+  addWork(v2Work: V2PreprocessedWork): V2WorkSummary {
+    if (this.#finalized) {
+      throw new Error("V2LibraryDbWriter is already finalized");
+    }
+    if (this.#seenIds.has(v2Work.id)) {
+      throw new Error(`Duplicate work ID found in library index: ${v2Work.id}`);
+    }
+    const summary = buildWorkSummary(v2Work);
+    const { pages, tocHtml } = v2Work;
+    const pageHeaders: PageHeader[] = pages.map((p) => ({
+      id: p.id,
+      title: p.title,
+      sectionCount: p.sectionCount,
+      citationRange: p.citationRange,
+    }));
+    const workJson = JSON.stringify({
+      ...v2Work,
+      navTree: undefined,
+      tocHtml: undefined,
+      pages: pageHeaders,
+    });
+    const tocHtmlStr =
+      tocHtml ??
+      preRenderTocItemsHtml({
+        pages,
+        work: v2Work,
+      });
+
+    // Insert with a placeholder sort_order; commit() assigns the final order.
+    this.#insertWork.run(
+      v2Work.id,
+      this.#summaries.length,
+      v2Work.urlAuthor,
+      v2Work.urlName,
+      JSON.stringify(summary),
+      workJson,
+      tocHtmlStr
+    );
+
+    for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
+      const p = pages[pageIdx];
+      this.#insertPage.run(
+        v2Work.id,
+        pageIdx,
+        p.singleHtml,
+        p.notesHtml ?? null,
+        p.translationHtml ?? null
+      );
+    }
+
+    this.#seenIds.add(v2Work.id);
+    this.#summaries.push(summary);
+    return summary;
+  }
+
+  commit(): V2WorkSummary[] {
+    if (this.#finalized) {
+      throw new Error("V2LibraryDbWriter is already finalized");
+    }
+    try {
+      this.#summaries.sort((a, b) => {
+        const authorCmp = a.author.localeCompare(b.author);
+        if (authorCmp !== 0) return authorCmp;
+        const titleCmp = a.title.localeCompare(b.title);
+        if (titleCmp !== 0) return titleCmp;
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+      });
+
+      for (let sortOrder = 0; sortOrder < this.#summaries.length; sortOrder++) {
+        this.#updateSortOrder.run(sortOrder, this.#summaries[sortOrder].id);
+      }
+
+      if (this.#inTransaction) {
+        this.#db.exec("COMMIT");
+        this.#inTransaction = false;
+      }
+
+      // Rewrite into a fresh compacted file in deterministic PK order so
+      // library.db is byte-reproducible regardless of worker completion order.
+      this.#db.prepare("VACUUM INTO ?").run(this.#vacuumPath);
+
+      this.#db.close();
+      this.#closed = true;
+      removeDbFiles(this.#tmpPath);
+
+      // `VACUUM INTO` emits a rollback-journal DB; switch its header back to
+      // WAL so `ReadOnlyDb.getDatabase()` (which issues `PRAGMA journal_mode = WAL`
+      // on a readonly connection) opens it cleanly without SQLITE_READONLY.
+      const vacuumDb = SqliteDb.create(this.#vacuumPath);
+      try {
+        vacuumDb.pragma("journal_mode = WAL");
+      } finally {
+        vacuumDb.close();
+      }
+      for (const suffix of ["-wal", "-shm"]) {
+        const sidecar = `${this.#vacuumPath}${suffix}`;
+        if (fs.existsSync(sidecar)) {
+          fs.unlinkSync(sidecar);
+        }
+      }
+
+      const existingStore = storesByDir.get(this.#outputDir);
+      if (existingStore !== undefined) {
+        existingStore.close();
+        storesByDir.delete(this.#outputDir);
+      }
+
+      // Remove any stale WAL/SHM sidecars of the previous target DB before
+      // atomically replacing it.
+      for (const suffix of ["-wal", "-shm"]) {
+        const oldSidecar = `${this.#dbPath}${suffix}`;
+        if (fs.existsSync(oldSidecar)) {
+          fs.unlinkSync(oldSidecar);
+        }
+      }
+
+      fs.renameSync(this.#vacuumPath, this.#dbPath);
+      this.#finalized = true;
+      return this.#summaries;
+    } catch (err) {
+      this.abort();
+      throw err;
+    }
+  }
+
+  abort(): void {
+    if (this.#finalized) {
+      return;
+    }
+    this.#finalized = true;
+    if (this.#inTransaction && !this.#closed) {
+      try {
+        this.#db.exec("ROLLBACK");
+      } catch {
+        // Ignore rollback errors during cleanup.
+      }
+      this.#inTransaction = false;
+    }
+    if (!this.#closed) {
+      try {
+        this.#db.close();
+      } catch {
+        // Ignore close errors during cleanup.
+      }
+      this.#closed = true;
+    }
+    removeDbFiles(this.#tmpPath);
+    removeDbFiles(this.#vacuumPath);
+  }
+}
+
 /**
  * Writes the preprocessed V2 Latin library works and pages into a single
  * SQLite database (`library.db`) inside `outputDir`.
@@ -258,134 +522,16 @@ export function saveV2LibraryDb(
   outputDir: string,
   works: V2PreprocessedWork[]
 ): V2WorkSummary[] {
-  const existingStore = storesByDir.get(outputDir);
-  if (existingStore !== undefined) {
-    existingStore.close();
-    storesByDir.delete(outputDir);
-  }
-
-  const entries = works.map((v2Work) => {
-    const rawFirstPageId = v2Work.pages[0]?.id ?? [];
-    const firstPageId = Array.isArray(rawFirstPageId)
-      ? rawFirstPageId
-      : rawFirstPageId
-      ? rawFirstPageId.split(".")
-      : [];
-    const summary: V2WorkSummary = {
-      id: v2Work.id,
-      title: v2Work.title,
-      shortTitle: v2Work.shortTitle,
-      author: v2Work.author,
-      urlAuthor: v2Work.urlAuthor,
-      urlName: v2Work.urlName,
-      attribution: v2Work.attribution,
-      hasMacra: v2Work.hasMacra,
-      hasTranslation: v2Work.hasTranslation,
-      translator: v2Work.translator,
-      editor: v2Work.editor,
-      textParts: v2Work.textParts,
-      paginationDepth: v2Work.paginationDepth,
-      citationStyle: v2Work.citationStyle,
-      pageCount: v2Work.pages.length,
-      firstPageId,
-    };
-    return { summary, v2Work };
-  });
-
-  entries.sort((a, b) => {
-    const authorCmp = a.summary.author.localeCompare(b.summary.author);
-    if (authorCmp !== 0) return authorCmp;
-    return a.summary.title.localeCompare(b.summary.title);
-  });
-
-  fs.mkdirSync(outputDir, { recursive: true });
-  const dbPath = path.join(outputDir, LIBRARY_DB);
-  for (const suffix of ["", "-wal", "-shm"]) {
-    const file = `${dbPath}${suffix}`;
-    if (fs.existsSync(file)) {
-      fs.unlinkSync(file);
+  const writer = new V2LibraryDbWriter(outputDir);
+  try {
+    for (const work of works) {
+      writer.addWork(work);
     }
+    return writer.commit();
+  } catch (err) {
+    writer.abort();
+    throw err;
   }
-
-  const db = SqliteDb.create(dbPath);
-  db.pragma("journal_mode = WAL");
-  db.exec(
-    "CREATE TABLE works (" +
-      "id TEXT PRIMARY KEY, " +
-      "sort_order INTEGER NOT NULL, " +
-      "url_author TEXT NOT NULL, " +
-      "url_name TEXT NOT NULL, " +
-      "summary_json TEXT NOT NULL, " +
-      "work_json TEXT NOT NULL, " +
-      "toc_html TEXT NOT NULL" +
-      ") WITHOUT ROWID; " +
-      "CREATE TABLE pages (" +
-      "work_id TEXT NOT NULL, " +
-      "page_index INTEGER NOT NULL, " +
-      "single_html TEXT NOT NULL, " +
-      "notes_html TEXT, " +
-      "translation_html TEXT, " +
-      "PRIMARY KEY (work_id, page_index)" +
-      ") WITHOUT ROWID;"
-  );
-
-  const insertWork = db.prepare(
-    "INSERT INTO works (id, sort_order, url_author, url_name, summary_json, work_json, toc_html) VALUES (?, ?, ?, ?, ?, ?, ?)"
-  );
-  const insertPage = db.prepare(
-    "INSERT INTO pages (work_id, page_index, single_html, notes_html, translation_html) VALUES (?, ?, ?, ?, ?)"
-  );
-
-  const insertAll = db.transaction(() => {
-    for (let sortOrder = 0; sortOrder < entries.length; sortOrder++) {
-      const { summary, v2Work } = entries[sortOrder];
-      const { pages, tocHtml } = v2Work;
-      const pageHeaders: PageHeader[] = pages.map((p) => ({
-        id: p.id,
-        title: p.title,
-        sectionCount: p.sectionCount,
-        citationRange: p.citationRange,
-      }));
-      const workJson = JSON.stringify({
-        ...v2Work,
-        navTree: undefined,
-        tocHtml: undefined,
-        pages: pageHeaders,
-      });
-      const tocHtmlStr =
-        tocHtml ??
-        preRenderTocItemsHtml({
-          pages,
-          work: v2Work,
-        });
-
-      insertWork.run(
-        v2Work.id,
-        sortOrder,
-        v2Work.urlAuthor,
-        v2Work.urlName,
-        JSON.stringify(summary),
-        workJson,
-        tocHtmlStr
-      );
-
-      for (let pageIdx = 0; pageIdx < pages.length; pageIdx++) {
-        const p = pages[pageIdx];
-        insertPage.run(
-          v2Work.id,
-          pageIdx,
-          p.singleHtml,
-          p.notesHtml ?? null,
-          p.translationHtml ?? null
-        );
-      }
-    }
-  });
-
-  insertAll();
-  db.close();
-
-  return entries.map((e) => e.summary);
 }
 
 export function getV2LibrarySummaries(
