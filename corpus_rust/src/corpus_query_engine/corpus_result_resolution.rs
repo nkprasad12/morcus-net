@@ -6,6 +6,9 @@ use std::{
 use crate::{
     analyzer_types::LatinInflection,
     api::{CorpusQueryMatch, CorpusQueryMatchMetadata, PageData, QueryGlobalInfo, QueryOptions},
+    build_corpus_v2::inflections::{
+        CASE_START, GENDER_START, MOOD_START, NUMBER_START, PERSON_START, TENSE_START, VOICE_START,
+    },
     corpus_query_engine::{
         CorpusQueryEngine, MatchIterator, QueryExecError,
         corpus_data_readers::LemmaAndInflection,
@@ -16,15 +19,7 @@ use crate::{
     query_parsing_v2::{QueryRelation, TokenConstraintAtom, TokenConstraintOperation},
 };
 
-const CASE_START: u32 = 0;
-const NUMBER_START: u32 = 7;
-const GENDER_START: u32 = 9;
-const PERSON_START: u32 = 13;
-const MOOD_START: u32 = 16;
-const VOICE_START: u32 = 23;
-const TENSE_START: u32 = 25;
-
-const CASE_MASK: u32 = 0b1111111; // << CASE_START: 7 bits starting at 0
+const CASE_MASK: u32 = 0b1111111 << CASE_START; // 7 bits starting at 0
 const NUMBER_MASK: u32 = 0b11 << NUMBER_START; // 2 bits starting at 7
 const GENDER_MASK: u32 = 0b1111 << GENDER_START; // 4 bits starting at 9
 const PERSON_MASK: u32 = 0b111 << PERSON_START; // 3 bits starting at 13

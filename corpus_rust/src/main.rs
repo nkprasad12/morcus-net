@@ -1,24 +1,201 @@
 use std::env;
+use std::path::Path;
+use std::process::ExitCode;
 use std::time::Instant;
 
 use corpus::{
     api::{CorpusQueryResult, PageData, QueryExecError, QueryOptions},
-    build_corpus_v2::build_corpus,
+    build_corpus_v2::{BuildCorpusConfig, build_corpus_with_config},
     corpus_index,
     corpus_query_engine::{self, CorpusQueryEngine},
 };
 
-const ARG_QUIET: &str = "--quiet";
-const ARG_NO_STATS: &str = "--no-stats";
-const ARG_STRICT: &str = "--strict";
 const CORPUS_ROOT: &str = "build/corpus/latin_corpus.json";
+const CORPUS_MANIFEST_FILE: &str = "latin_corpus.json";
+const DEFAULT_CONTEXT_LEN: usize = 15;
+const DEFAULT_LIMIT: usize = 25;
+const DEFAULT_PAGES: usize = 1;
 
-fn load_corpus_with_timing(path: &str) -> corpus_index::LatinCorpusIndex {
+type CliResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+const KNOWN_FLAGS: &[&str] = &[
+    "--build",
+    "--quiet",
+    "--no-stats",
+    "--strict",
+    "--mem",
+    "--input-dir",
+    "--tables",
+    "--output-dir",
+    "--json-path-prefix",
+    "--threads",
+    "--corpus-json",
+    "--query",
+    "--limit",
+    "--context",
+    "--pages",
+];
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct CliArgs {
+    build: bool,
+    quiet: bool,
+    no_stats: bool,
+    strict: bool,
+    mem: bool,
+    input_dir: Option<String>,
+    tables: Option<String>,
+    output_dir: Option<String>,
+    json_path_prefix: Option<String>,
+    threads: Option<usize>,
+    corpus_json: Option<String>,
+    query: Option<String>,
+    limit: Option<usize>,
+    context: Option<usize>,
+    pages: Option<usize>,
+}
+
+impl CliArgs {
+    fn parse(args: &[String]) -> Result<Self, String> {
+        let mut parsed = Self::default();
+        let mut i = 0;
+
+        let take_value =
+            |flag: &str, idx: &mut usize, allow_flag_like: bool| -> Result<String, String> {
+                let Some(val) = args.get(*idx + 1) else {
+                    return Err(format!("Missing value for {flag}"));
+                };
+                if !allow_flag_like && KNOWN_FLAGS.contains(&val.as_str()) {
+                    return Err(format!(
+                        "Missing value for {flag} (found flag '{val}' instead)"
+                    ));
+                }
+                *idx += 1;
+                Ok(val.clone())
+            };
+
+        let set_bool = |slot: &mut bool, flag: &str| -> Result<(), String> {
+            if *slot {
+                return Err(format!("Duplicate flag: {flag}"));
+            }
+            *slot = true;
+            Ok(())
+        };
+
+        let set_opt = |slot: &mut Option<String>, flag: &str, val: String| -> Result<(), String> {
+            if slot.is_some() {
+                return Err(format!("Duplicate flag: {flag}"));
+            }
+            *slot = Some(val);
+            Ok(())
+        };
+
+        let set_usize = |slot: &mut Option<usize>, flag: &str, raw: &str| -> Result<(), String> {
+            if slot.is_some() {
+                return Err(format!("Duplicate flag: {flag}"));
+            }
+            let val = raw.parse::<usize>().map_err(|_| {
+                format!("Invalid {flag} value '{raw}': expected non-negative integer")
+            })?;
+            *slot = Some(val);
+            Ok(())
+        };
+
+        while i < args.len() {
+            let flag = args[i].as_str();
+            match flag {
+                "--build" => set_bool(&mut parsed.build, flag)?,
+                "--quiet" => set_bool(&mut parsed.quiet, flag)?,
+                "--no-stats" => set_bool(&mut parsed.no_stats, flag)?,
+                "--strict" => set_bool(&mut parsed.strict, flag)?,
+                "--mem" => set_bool(&mut parsed.mem, flag)?,
+                "--input-dir" => {
+                    let val = take_value(flag, &mut i, false)?;
+                    set_opt(&mut parsed.input_dir, flag, val)?;
+                }
+                "--tables" => {
+                    let val = take_value(flag, &mut i, false)?;
+                    set_opt(&mut parsed.tables, flag, val)?;
+                }
+                "--output-dir" => {
+                    let val = take_value(flag, &mut i, false)?;
+                    set_opt(&mut parsed.output_dir, flag, val)?;
+                }
+                "--json-path-prefix" => {
+                    let val = take_value(flag, &mut i, false)?;
+                    set_opt(&mut parsed.json_path_prefix, flag, val)?;
+                }
+                "--threads" => {
+                    let raw = take_value(flag, &mut i, false)?;
+                    set_usize(&mut parsed.threads, flag, &raw)?;
+                    if parsed.threads == Some(0) {
+                        return Err("Invalid --threads value '0': must be >= 1".to_string());
+                    }
+                }
+                "--corpus-json" => {
+                    let val = take_value(flag, &mut i, false)?;
+                    set_opt(&mut parsed.corpus_json, flag, val)?;
+                }
+                "--query" => {
+                    // Allow arbitrary query strings (even ones starting with `--`).
+                    let val = take_value(flag, &mut i, true)?;
+                    set_opt(&mut parsed.query, flag, val)?;
+                }
+                "--limit" => {
+                    let raw = take_value(flag, &mut i, false)?;
+                    set_usize(&mut parsed.limit, flag, &raw)?;
+                }
+                "--context" => {
+                    let raw = take_value(flag, &mut i, false)?;
+                    set_usize(&mut parsed.context, flag, &raw)?;
+                }
+                "--pages" => {
+                    let raw = take_value(flag, &mut i, false)?;
+                    set_usize(&mut parsed.pages, flag, &raw)?;
+                }
+                other if other.starts_with('-') => {
+                    return Err(format!("Unknown flag: '{other}'"));
+                }
+                other => {
+                    return Err(format!("Unexpected positional argument: '{other}'"));
+                }
+            }
+            i += 1;
+        }
+
+        if !parsed.build && parsed.query.is_none() {
+            return Err(
+                "Usage: cli --query <QUERY> [--limit <N>] [--context <N>] [--quiet] [--corpus-json <PATH>]\n       cli --build [--input-dir <DIR>] [--tables <FILE>] [--output-dir <DIR>] [--json-path-prefix <PREFIX>] [--threads <N>]"
+                    .to_string(),
+            );
+        }
+
+        Ok(parsed)
+    }
+
+    fn resolve_corpus_json_path(&self) -> String {
+        if let Some(ref path) = self.corpus_json {
+            return path.clone();
+        }
+        if self.build
+            && let Some(ref out_dir) = self.output_dir
+        {
+            return Path::new(out_dir)
+                .join(CORPUS_MANIFEST_FILE)
+                .to_string_lossy()
+                .into_owned();
+        }
+        CORPUS_ROOT.to_string()
+    }
+}
+
+fn load_corpus_with_timing(path: &str, quiet: bool) -> CliResult<corpus_index::LatinCorpusIndex> {
     let start = Instant::now();
-    let corpus = corpus_index::deserialize_corpus(path).expect("Failed to load corpus");
+    let corpus = corpus_index::deserialize_corpus(path)
+        .map_err(|e| format!("Failed to load corpus '{path}': {e}"))?;
     let duration = start.elapsed();
     println!("Corpus loaded in {duration:.2?}");
-    if !has_arg(ARG_QUIET) {
+    if !quiet {
         println!(
             "- Tokens: {}, Words: {}, Lemmata: {}, Works: {}",
             corpus.stats.total_words,
@@ -27,23 +204,24 @@ fn load_corpus_with_timing(path: &str) -> corpus_index::LatinCorpusIndex {
             corpus.stats.total_works
         );
     }
-    corpus
+    Ok(corpus)
 }
 
 fn query_with_timing<'a>(
     engine: &'a CorpusQueryEngine,
     query: &str,
     page_data: &PageData,
+    args: &CliArgs,
 ) -> Result<CorpusQueryResult<'a>, QueryExecError> {
     let options = QueryOptions {
-        page_size: get_limit_arg(),
-        context_len: get_context_arg(),
-        strict_mode: has_arg(ARG_STRICT),
+        page_size: args.limit.unwrap_or(DEFAULT_LIMIT),
+        context_len: args.context.unwrap_or(DEFAULT_CONTEXT_LEN),
+        strict_mode: args.strict,
     };
     let start = Instant::now();
     let results = engine.query_corpus(query, page_data, &options)?;
     let duration = start.elapsed();
-    if !has_arg(ARG_NO_STATS) {
+    if !args.no_stats {
         println!("Query executed in {duration:.2?}");
         if !results.timing.is_empty() {
             println!("Query timing breakdown:");
@@ -55,78 +233,23 @@ fn query_with_timing<'a>(
     Ok(results)
 }
 
-fn has_arg(tag: &str) -> bool {
-    let args: Vec<String> = env::args().collect();
-    args.contains(&tag.to_string())
-}
-
-fn get_query_arg_or_exit() -> String {
-    let args: Vec<String> = env::args().collect();
-    if let Some(pos) = args.iter().position(|a| a == "--query")
-        && let Some(q) = args.get(pos + 1)
-    {
-        return q.clone();
-    }
-    eprintln!(
-        "Usage: {} --query <QUERY> [--limit <N>] [--context <N>] [--quiet]",
-        args.first().unwrap_or(&"program".to_string())
-    );
-    std::process::exit(1);
-}
-
-fn get_arg_or_default<T: std::str::FromStr>(name: &str, fallback: T) -> T {
-    let args: Vec<String> = env::args().collect();
-    if let Some(pos) = args.iter().position(|a| *a == format!("--{name}"))
-        && let Some(ctx) = args.get(pos + 1)
-    {
-        return ctx.parse::<T>().ok().unwrap_or(fallback);
-    }
-    fallback
-}
-
-fn get_context_arg() -> usize {
-    get_arg_or_default("context", 15)
-}
-
-fn get_limit_arg() -> usize {
-    get_arg_or_default("limit", 25)
-}
-
-fn get_pages_arg() -> usize {
-    get_arg_or_default("pages", 1)
-}
-
-fn get_results<'a>(
-    engine: &'a CorpusQueryEngine,
-    query_str: &str,
-    page_data: &PageData,
-) -> CorpusQueryResult<'a> {
-    let result = query_with_timing(engine, query_str, page_data);
-    if result.is_err() {
-        eprintln!(
-            "Error executing query: {}",
-            result.as_ref().err().unwrap().message
-        );
-        std::process::exit(1);
-    }
-    result.unwrap()
-}
-
 fn print_query_results(
     engine: &CorpusQueryEngine,
     query_str: &str,
     page_data: &PageData,
-) -> Option<PageData> {
-    let results = get_results(engine, query_str, page_data);
+    args: &CliArgs,
+) -> CliResult<Option<PageData>> {
+    let results = query_with_timing(engine, query_str, page_data, args)
+        .map_err(|e| format!("Error executing query: {}", e.message))?;
     println!(
         "\n\x1b[4mShowing results {}-{} of about {} matches:\x1b[0m",
         page_data.result_index + 1,
         page_data.result_index as usize + results.matches.len(),
         results.result_stats.estimated_results
     );
-    if has_arg(ARG_QUIET) {
+    if args.quiet {
         println!("- Omitted matches due to --quiet flag.\n");
-        return results.next_page;
+        return Ok(results.next_page);
     }
     for match_data in results.matches {
         let m = &match_data.metadata;
@@ -144,7 +267,7 @@ fn print_query_results(
         chunks.push("\n".to_string());
         print!("{}", chunks.join(""));
     }
-    results.next_page
+    Ok(results.next_page)
 }
 
 fn print_top_snapshot_for(pid: u32, show_header: bool) {
@@ -187,28 +310,171 @@ fn print_mem_summary(tag: String, delay_secs: u64) {
     print_top_snapshot_for(std::process::id(), false);
 }
 
-fn build_if_needed() -> Result<(), Box<dyn std::error::Error>> {
-    if !has_arg("--build") {
+fn build_if_needed(args: &CliArgs) -> CliResult<()> {
+    if !args.build {
         return Ok(());
     }
-    build_corpus()
+    let mut config = BuildCorpusConfig::default();
+    if let Some(ref dir) = args.input_dir {
+        config.input_dir = dir.clone();
+    }
+    if let Some(ref tables) = args.tables {
+        config.tables_path = tables.clone();
+    }
+    if let Some(ref out) = args.output_dir {
+        config.output_dir = out.clone();
+    }
+    config.json_path_prefix = args.json_path_prefix.clone();
+    config.num_threads = args.threads;
+    build_corpus_with_config(&config)?;
+    Ok(())
 }
 
-fn main() {
-    build_if_needed().expect("Failed to build corpus");
-    let corpus = load_corpus_with_timing(CORPUS_ROOT);
-    let engine =
-        corpus_query_engine::CorpusQueryEngine::new(corpus).expect("Failed to create query engine");
-    if has_arg("--mem") {
+fn run() -> CliResult<()> {
+    let raw_args: Vec<String> = env::args().skip(1).collect();
+    let args = CliArgs::parse(&raw_args)?;
+    build_if_needed(&args).map_err(|e| format!("Failed to build corpus: {e}"))?;
+
+    let Some(ref query_str) = args.query else {
+        return Ok(());
+    };
+    let corpus_path = args.resolve_corpus_json_path();
+    let corpus = load_corpus_with_timing(&corpus_path, args.quiet)?;
+    let engine = corpus_query_engine::CorpusQueryEngine::new(corpus)
+        .map_err(|e| format!("Failed to create query engine: {e}"))?;
+    if args.mem {
         print_mem_summary("Before query execution".to_string(), 1);
     }
-    let query_str = get_query_arg_or_exit();
     let mut page_data = PageData::default();
-    for _ in 0..get_pages_arg() {
-        page_data = print_query_results(&engine, &query_str, &page_data).unwrap_or_default();
+    for _ in 0..args.pages.unwrap_or(DEFAULT_PAGES) {
+        page_data = print_query_results(&engine, query_str, &page_data, &args)?.unwrap_or_default();
     }
-    if has_arg("--mem") {
+    if args.mem {
         print_mem_summary("After query execution".to_string(), 1);
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CliArgs;
+
+    fn args(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn test_parse_build_args() {
+        let parsed = CliArgs::parse(&args(&[
+            "--build",
+            "--input-dir",
+            "/tmp/in",
+            "--tables",
+            "/tmp/tables.json",
+            "--output-dir",
+            "/tmp/out",
+            "--json-path-prefix",
+            "build/corpus",
+            "--threads",
+            "4",
+        ]))
+        .unwrap();
+        assert!(parsed.build);
+        assert_eq!(parsed.input_dir.as_deref(), Some("/tmp/in"));
+        assert_eq!(parsed.tables.as_deref(), Some("/tmp/tables.json"));
+        assert_eq!(parsed.output_dir.as_deref(), Some("/tmp/out"));
+        assert_eq!(parsed.json_path_prefix.as_deref(), Some("build/corpus"));
+        assert_eq!(parsed.threads, Some(4));
+    }
+
+    #[test]
+    fn test_parse_missing_value_and_followed_by_known_flag() {
+        let err_end = CliArgs::parse(&args(&["--build", "--output-dir"])).unwrap_err();
+        assert!(
+            err_end.contains("Missing value for --output-dir"),
+            "{err_end}"
+        );
+
+        let err_flag =
+            CliArgs::parse(&args(&["--build", "--output-dir", "--threads", "4"])).unwrap_err();
+        assert!(err_flag.contains("--threads"), "{err_flag}");
+    }
+
+    #[test]
+    fn test_parse_unknown_flag_and_positional_rejected() {
+        let err_unknown =
+            CliArgs::parse(&args(&["--build", "--output_dir", "/tmp/x"])).unwrap_err();
+        assert!(err_unknown.contains("Unknown flag"), "{err_unknown}");
+
+        let err_pos = CliArgs::parse(&args(&["--build", "extra"])).unwrap_err();
+        assert!(
+            err_pos.contains("Unexpected positional argument"),
+            "{err_pos}"
+        );
+    }
+
+    #[test]
+    fn test_parse_duplicate_flags_rejected() {
+        let err_bool = CliArgs::parse(&args(&["--build", "--build"])).unwrap_err();
+        assert!(err_bool.contains("Duplicate flag: --build"), "{err_bool}");
+
+        let err_val =
+            CliArgs::parse(&args(&["--build", "--threads", "2", "--threads", "4"])).unwrap_err();
+        assert!(err_val.contains("Duplicate flag: --threads"), "{err_val}");
+    }
+
+    #[test]
+    fn test_parse_threads_zero_rejected() {
+        let err = CliArgs::parse(&args(&["--build", "--threads", "0"])).unwrap_err();
+        assert!(err.contains("Invalid --threads value '0'"), "{err}");
+    }
+
+    #[test]
+    fn test_parse_query_allows_flag_like_value() {
+        let parsed = CliArgs::parse(&args(&["--query", "--build"])).unwrap();
+        assert!(!parsed.build);
+        assert_eq!(parsed.query.as_deref(), Some("--build"));
+    }
+
+    #[test]
+    fn test_parse_build_with_output_dir_and_query_resolves_corpus_json() {
+        let parsed = CliArgs::parse(&args(&[
+            "--build",
+            "--output-dir",
+            "/tmp/custom",
+            "--query",
+            "arma",
+        ]))
+        .unwrap();
+        assert_eq!(
+            parsed.resolve_corpus_json_path(),
+            "/tmp/custom/latin_corpus.json"
+        );
+
+        let explicit = CliArgs::parse(&args(&[
+            "--build",
+            "--output-dir",
+            "/tmp/custom",
+            "--corpus-json",
+            "/tmp/other/latin_corpus.json",
+            "--query",
+            "arma",
+        ]))
+        .unwrap();
+        assert_eq!(
+            explicit.resolve_corpus_json_path(),
+            "/tmp/other/latin_corpus.json"
+        );
     }
 }
 

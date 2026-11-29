@@ -195,11 +195,15 @@ const ASCII_CLASS: [u8; 128] = {
     table
 };
 
-/// Exact mirror of `processTokens` in `src/common/corpus_string_processing.ts`, invoking `cb(slice, is_word)`
-/// without allocating a `Vec` on the common bracket-free path.
-pub fn for_each_token<'a>(input: &'a str, mut cb: impl FnMut(&'a str, bool)) {
+/// Fallible mirror of `processTokens` in `src/common/corpus_string_processing.ts`, invoking
+/// `cb(slice, is_word)` without allocating a `Vec` on the common bracket-free path and
+/// short-circuiting on the first `Err`.
+pub fn try_for_each_token<'a, E>(
+    input: &'a str,
+    mut cb: impl FnMut(&'a str, bool) -> Result<(), E>,
+) -> Result<(), E> {
     if input.is_empty() {
-        return;
+        return Ok(());
     }
     // Single-pass check for pure-ASCII bracket-free rows (the vast majority of corpus rows).
     let bytes = input.as_bytes();
@@ -216,33 +220,33 @@ pub fn for_each_token<'a>(input: &'a str, mut cb: impl FnMut(&'a str, bool)) {
         for (i, &b) in bytes.iter().enumerate().skip(1) {
             let is_break = (ASCII_CLASS[b as usize] & 1) != 0;
             if is_in_word == is_break {
-                cb(&input[last_start..i], is_in_word);
+                cb(&input[last_start..i], is_in_word)?;
                 is_in_word = !is_in_word;
                 last_start = i;
             }
         }
-        cb(&input[last_start..], is_in_word);
-        return;
+        cb(&input[last_start..], is_in_word)?;
+        return Ok(());
     }
 
     let has_brackets = input.chars().any(|c| bracket_index(c).is_some());
     if !has_brackets {
         let mut iter = input.char_indices();
         let Some((_, first)) = iter.next() else {
-            return;
+            return Ok(());
         };
         let mut is_in_word = !is_text_break_char(first);
         let mut last_start = 0usize;
         for (byte_idx, c) in iter {
             let is_break = is_text_break_char(c);
             if is_in_word == is_break {
-                cb(&input[last_start..byte_idx], is_in_word);
+                cb(&input[last_start..byte_idx], is_in_word)?;
                 is_in_word = !is_in_word;
                 last_start = byte_idx;
             }
         }
-        cb(&input[last_start..], is_in_word);
-        return;
+        cb(&input[last_start..], is_in_word)?;
+        return Ok(());
     }
 
     let chars: Vec<(usize, char)> = input.char_indices().collect();
@@ -254,12 +258,21 @@ pub fn for_each_token<'a>(input: &'a str, mut cb: impl FnMut(&'a str, bool)) {
     for (i, &(byte_idx, _)) in chars.iter().enumerate().skip(1) {
         let is_break = is_break_at(i);
         if is_in_word == is_break {
-            cb(&input[last_start..byte_idx], is_in_word);
+            cb(&input[last_start..byte_idx], is_in_word)?;
             is_in_word = !is_in_word;
             last_start = byte_idx;
         }
     }
-    cb(&input[last_start..], is_in_word);
+    cb(&input[last_start..], is_in_word)
+}
+
+/// Exact mirror of `processTokens` in `src/common/corpus_string_processing.ts`, invoking
+/// `cb(slice, is_word)` without allocating a `Vec` on the common bracket-free path.
+pub fn for_each_token<'a>(input: &'a str, mut cb: impl FnMut(&'a str, bool)) {
+    let _ = try_for_each_token::<std::convert::Infallible>(input, |tok, is_word| {
+        cb(tok, is_word);
+        Ok(())
+    });
 }
 
 /// Collects all `(token, is_word)` slices from `for_each_token`.
