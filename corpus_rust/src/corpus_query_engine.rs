@@ -252,9 +252,10 @@ mod tests {
     ];
 
     /// Wildcards: lists (`in*bilis`) and bitmasks (`*que`), no matches, scopes,
-    /// the sparse-anchor shortcut on either side of a rare word (`aeneas` has
-    /// ~200 hits), `and`/`or` (with fused wildcards, and children that match
-    /// nothing), and multi-term spans across hard breaks.
+    /// the sparse-anchor shortcut on either side of a rare word (`abies` has
+    /// ~44 hits, well under `MAX_SPARSE_ANCHOR_CANDIDATES`), `and`/`or` (with
+    /// fused wildcards, and children that match nothing), and multi-term spans
+    /// across hard breaks.
     const AFFIX_QUERIES: &[&str] = &[
         "bell*",
         "con*",
@@ -267,9 +268,9 @@ mod tests {
         "[Caesar] legatos *que",
         "imperator *que",
         "*que imperator",
-        "aeneas *que",
-        "*que aeneas",
-        "aeneas con* *que",
+        "abies *que",
+        "*que abies",
+        "abies con* *que",
         "(@lemma:abies and con*)",
         // ~100 candidates, so `con*` and `*que` are checked by text.
         "(@lemma:conticesco and con*)",
@@ -378,8 +379,8 @@ mod tests {
         assert!(err.message.contains("together"), "{}", err.message);
         // Scoped, they're small enough.
         assert!(run("[Caesar] con* *que").is_ok());
-        // Checked against `aeneas`'s ~200 candidates, they're never merged.
-        let result = run("aeneas con* *que").unwrap();
+        // Checked against `abies`'s ~44 candidates, they're never merged.
+        let result = run("abies con* *que").unwrap();
         let sparse = |result: &CorpusQueryResult| {
             result
                 .timing
@@ -388,7 +389,7 @@ mod tests {
                 .count()
         };
         assert_eq!(sparse(&result), 2);
-        assert_eq!(sparse(&run("*que aeneas").unwrap()), 1);
+        assert_eq!(sparse(&run("*que abies").unwrap()), 1);
         // Large in the corpus, so checked by text even where it's small in scope.
         assert_eq!(sparse(&run("[Caesar] legatos *que").unwrap()), 1);
         // `imperator` has too many candidates for the shortcut.

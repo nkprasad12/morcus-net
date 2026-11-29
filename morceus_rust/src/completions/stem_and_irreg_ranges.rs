@@ -203,8 +203,8 @@ mod tests {
     fn test_find_stem_ranges_empty_prefix() {
         let stems = vec![create_stem("test")];
 
-        assert_eq!(find_stem_ranges("test", &stems, false), None);
-        assert_eq!(find_stem_ranges("test", &stems, true), None);
+        assert_eq!(find_stem_ranges("", &stems, false), None);
+        assert_eq!(find_stem_ranges("", &stems, true), None);
     }
 
     #[test]
