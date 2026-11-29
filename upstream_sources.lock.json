@@ -77,10 +77,7 @@
       "branch": "master",
       "commit": "8c651f859f821f0868755596f1a513946ca25350",
       "env": "PATROLOGIA_LATINA_ROOT",
-      "sparsePaths": [
-        "/edition_metadata_sorted.csv",
-        "/data/"
-      ]
+      "sparsePaths": ["/edition_metadata_sorted.csv", "/data/"]
     },
     "gaffiot": {
       "repo": "https://github.com/nkprasad12/gaffiot.git",
