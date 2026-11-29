@@ -301,8 +301,9 @@ impl CorpusQueryEngine {
         let (prefix, suffix) = pattern.parts();
         // The vocabulary holds each token's text lowercased, but the pattern is
         // ASCII letters, and no non-ASCII character lowercases to one once the
-        // text is NFD-normalized (as `build_corpus.ts` does: only U+0130 and
-        // U+212A would, and both decompose), so ignoring ASCII case suffices.
+        // text is NFD-normalized (as `normalize_corpus_token` in the Rust corpus
+        // builder does: only U+0130 and U+212A would, and both decompose), so
+        // ignoring ASCII case suffices.
         Ok(matches_affix(text, prefix, suffix))
     }
 

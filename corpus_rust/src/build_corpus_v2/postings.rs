@@ -4,7 +4,8 @@ use super::BuildResult;
 use super::serialization::StoredEntry;
 use super::util::{checked_add_u32, write_u32_slice, write_u64_slice};
 
-/// Mirrors `index.length * 32 > numTokens` in `corpus_serialization.ts:297`.
+/// Stores postings as a bitmask when denser than 1 in 32 tokens (`count * 32 > num_tokens`),
+/// where a 1-bit-per-token bitmask is smaller than a 32-bit-per-posting list.
 #[inline]
 pub(super) fn uses_bitmask(count: u32, num_tokens: u32) -> bool {
     (count as u64) * 32 > (num_tokens as u64)

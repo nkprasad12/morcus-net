@@ -6,7 +6,10 @@ import {
   CorpusQueryMatch,
   CorpusQueryResult,
 } from "@/common/library/corpus/corpus_common";
-import { latinWorksFromLibrary } from "@/common/library/corpus/corpus_library_utils";
+import {
+  latinWorksFromLibrary,
+  LIB_CORPUS_INPUT_DIR,
+} from "@/common/library/corpus/corpus_library_utils";
 import {
   rustCorpusApiHandler,
   type CorpusQueryHandler,
@@ -99,7 +102,11 @@ function runQuery(handler: CorpusQueryHandler): CorpusQueryResult {
 
 async function driver() {
   if (process.env.BUILD_CORPUS === "1") {
-    await buildCorpus(latinWorksFromLibrary());
+    const source =
+      process.env.SIMULATE_LARGE_CORPUS === "1"
+        ? latinWorksFromLibrary()
+        : LIB_CORPUS_INPUT_DIR;
+    await buildCorpus(source);
   }
   const engine = rustCorpusApiHandler();
   // console.log(getFormattedMemoryUsage());

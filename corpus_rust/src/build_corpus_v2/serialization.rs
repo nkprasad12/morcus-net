@@ -24,7 +24,7 @@ pub(super) enum StoredEntry {
     },
 }
 
-/// Matches TS `build_corpus.ts:358`: `{ name, author }`.
+/// Work metadata entry (`{ name, author }`) written inside `workLookup` tuples.
 #[derive(Serialize)]
 pub(super) struct WorkDataJson<'a> {
     pub(super) name: &'a str,
@@ -87,7 +87,7 @@ pub(super) struct IndicesJson<'a> {
 
 impl Serialize for IndicesJson<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        // Exact TS key order from `createEmptyCorpusIndex()` after `delete obj.indices.word`.
+        // Canonical key order: breaks, lemma, then grammatical dimensions (`GRAMMAR_DIM_NAMES`).
         let mut st = serializer.serialize_struct("Indices", 2 + NUM_GRAMMAR_DIMS)?;
         st.serialize_field("breaks", self.breaks)?;
         st.serialize_field("lemma", self.lemma)?;

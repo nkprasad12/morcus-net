@@ -2,9 +2,16 @@
  * @jest-environment jsdom
  */
 import {
+  CORPUS_INPUT_MANIFEST,
   extractRowText,
+  latinWorksFromLibrary,
   toAuthorCode,
+  writeCorpusInputManifest,
 } from "@/common/library/corpus/corpus_library_utils";
+import type { CorpusInputWork } from "@/common/library/corpus/corpus_common";
+import fs from "fs";
+import os from "os";
+import path from "path";
 import type {
   LibraryWorkMetadata,
   ProcessedWork2,
@@ -404,5 +411,83 @@ describe("toAuthorCode", () => {
 
   it("rejects an author whose code can't be a query token", () => {
     expect(() => toAuthorCode("Ennius 2")).toThrow(/corpus query/);
+  });
+});
+
+describe("writeCorpusInputManifest", () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "morcus-manifest-test-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function writeWork(filename: string, work: Partial<CorpusInputWork>): void {
+    const full: CorpusInputWork = {
+      id: filename.slice(0, -5),
+      workName: "Default Work",
+      author: "Default Author",
+      authorCode: "Default",
+      rows: ["arma virumque cano"],
+      rowIds: [["1"]],
+      sectionDepth: 1,
+      ...work,
+    };
+    fs.writeFileSync(path.join(tmpDir, filename), JSON.stringify(full), "utf8");
+  }
+
+  it("sorts by authorCode then shortTitle ?? workName and excludes SKIPS and manifest.json", () => {
+    writeWork("vergil_aen.json", {
+      authorCode: "Vergil",
+      workName: "Aeneid",
+    });
+    writeWork("cicero_z.json", {
+      authorCode: "Cicero",
+      workName: "Zeta",
+      shortTitle: "Alpha",
+    });
+    writeWork("cicero_b.json", {
+      authorCode: "Cicero",
+      workName: "Beta",
+    });
+    // Skipped duplicate Heroides work
+    writeWork("phi0959.phi002.perseus-lat2.json", {
+      authorCode: "Ovid",
+      workName: "Heroides",
+    });
+    // Non-JSON file should also be ignored
+    fs.writeFileSync(path.join(tmpDir, "notes.txt"), "ignore me", "utf8");
+    // Pre-existing manifest.json should be excluded from input scan
+    fs.writeFileSync(
+      path.join(tmpDir, CORPUS_INPUT_MANIFEST),
+      JSON.stringify({ works: ["stale.json"] }),
+      "utf8"
+    );
+
+    const filenames = writeCorpusInputManifest(tmpDir);
+    expect(filenames).toEqual([
+      "cicero_z.json",
+      "cicero_b.json",
+      "vergil_aen.json",
+    ]);
+
+    const parsed = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, CORPUS_INPUT_MANIFEST), "utf8")
+    );
+    expect(parsed).toEqual({
+      works: ["cicero_z.json", "cicero_b.json", "vergil_aen.json"],
+    });
+
+    // Round-trip: calling again with manifest.json present produces identical output,
+    // and latinWorksFromLibrary matches the exact same order while ignoring manifest.json.
+    expect(writeCorpusInputManifest(tmpDir)).toEqual(filenames);
+    expect(Array.from(latinWorksFromLibrary(tmpDir)).map((w) => w.id)).toEqual([
+      "cicero_z",
+      "cicero_b",
+      "vergil_aen",
+    ]);
   });
 });

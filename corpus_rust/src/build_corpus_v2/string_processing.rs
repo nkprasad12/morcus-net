@@ -282,8 +282,7 @@ pub fn process_tokens(input: &str) -> Vec<(&str, bool)> {
     out
 }
 
-/// Break classification between consecutive rows in a work, mirroring `isBreak` in
-/// `src/common/library/corpus/build_corpus.ts`.
+/// Break classification between consecutive rows in a work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowBreakType {
     None,
@@ -291,7 +290,10 @@ pub enum RowBreakType {
     Hard,
 }
 
-/// Exact mirror of `isBreak` in `src/common/library/corpus/build_corpus.ts`.
+/// Classifies the break between `row_idx - 1` and `row_idx`:
+/// - `None` for the first row or before any token has been emitted;
+/// - `Hard` when section depth changes or any non-leaf section prefix differs;
+/// - `Soft` between leaf sibling rows (e.g. `1.2.1` -> `1.2.2`).
 #[inline]
 pub fn classify_row_break(
     row_idx: usize,
@@ -320,8 +322,8 @@ pub fn classify_row_break(
     RowBreakType::Soft
 }
 
-/// Returns whether a non-word break token introduces a hard break in the corpus index,
-/// mirroring `token.includes(".")` in `src/common/library/corpus/build_corpus.ts`.
+/// Returns whether a non-word break token introduces a hard break in the corpus index
+/// (any break token containing `.`).
 #[inline]
 pub fn is_hard_break_token(break_token: &str) -> bool {
     break_token.contains('.')

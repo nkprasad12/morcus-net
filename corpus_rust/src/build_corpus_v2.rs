@@ -240,9 +240,8 @@ struct CorpusTokenizer {
     unique_words: Vec<String>,
     word_counts: Vec<u32>,
     breaks_hard_bits: Vec<u64>,
-    /// Counts pushes, not distinct bits; duplicates (e.g. a row ending in `.` at end of work)
-    /// are intentional and mirror TS `numSet = index.length`
-    /// (`corpus_serialization.ts:335`, `build_corpus.ts:395/413/442`).
+    /// Counts hard-break pushes (row transitions, `.` tokens, and work ends), not distinct bits;
+    /// duplicates (e.g. a row ending in `.` at end of work) are preserved in `numSet`.
     breaks_hard_push_count: u32,
     num_tokens: u32,
     total_words: u32,
@@ -660,7 +659,7 @@ fn scatter_postings_and_write_offsets(
     })
 }
 
-/// Sorts unique word IDs by UTF-8 byte order (mirrors `sortWordTable` in `corpus_vocab.ts`).
+/// Sorts unique word IDs by UTF-8 byte order for `SortedVocab`.
 fn sort_vocab(unique_words: &[String], pool: &ThreadPool) -> BuildResult<Vec<u32>> {
     let num_unique_words_u32 = u32::try_from(unique_words.len())
         .map_err(|_| format!("unique_words exceeds u32: {}", unique_words.len()))?;

@@ -12,8 +12,10 @@ import {
 import { XmlNode } from "@/common/xml/xml_node";
 
 import fs from "fs";
+import path from "path";
 
 export const LIB_CORPUS_INPUT_DIR = "build-tmp/library_corpus_input";
+export const CORPUS_INPUT_MANIFEST = "manifest.json";
 
 // This is a duplicate of Heroides, which we have the macronized edition of.
 const SKIPS = new Set(["phi0959.phi002.perseus-lat2"]);
@@ -206,16 +208,51 @@ function convertToCorpusInputWork(work: ProcessedWork2): CorpusInputWork {
   };
 }
 
-function readSortedCorpusWorks(inputDir: string): CorpusInputWork[] {
-  const works: CorpusInputWork[] = fs
+function readSortedCorpusWorkEntries(
+  inputDir: string
+): Array<{ filename: string; work: CorpusInputWork }> {
+  const entries: Array<{ filename: string; work: CorpusInputWork }> = fs
     .readdirSync(inputDir)
-    .filter((f) => f.endsWith(".json") && !SKIPS.has(f.slice(0, -5)))
-    .map((f) => JSON.parse(fs.readFileSync(`${inputDir}/${f}`, "utf8")));
-  return works.sort(
+    .filter(
+      (f) =>
+        f.endsWith(".json") &&
+        f !== CORPUS_INPUT_MANIFEST &&
+        !SKIPS.has(f.slice(0, -5))
+    )
+    .map((filename) => ({
+      filename,
+      work: JSON.parse(fs.readFileSync(path.join(inputDir, filename), "utf8")),
+    }));
+  return entries.sort(
     (a, b) =>
-      a.authorCode.localeCompare(b.authorCode) ||
-      (a.shortTitle ?? a.workName).localeCompare(b.shortTitle ?? b.workName)
+      a.work.authorCode.localeCompare(b.work.authorCode) ||
+      (a.work.shortTitle ?? a.work.workName).localeCompare(
+        b.work.shortTitle ?? b.work.workName
+      )
   );
+}
+
+function readSortedCorpusWorks(inputDir: string): CorpusInputWork[] {
+  return readSortedCorpusWorkEntries(inputDir).map((entry) => entry.work);
+}
+
+/**
+ * Writes `manifest.json` in `inputDir` listing all included work `.json`
+ * filenames in canonical corpus sort order (`authorCode`, then
+ * `shortTitle ?? workName`). Excludes `manifest.json` and `SKIPS`.
+ */
+export function writeCorpusInputManifest(
+  inputDir: string = LIB_CORPUS_INPUT_DIR
+): string[] {
+  const filenames = readSortedCorpusWorkEntries(inputDir).map(
+    (entry) => entry.filename
+  );
+  fs.writeFileSync(
+    path.join(inputDir, CORPUS_INPUT_MANIFEST),
+    JSON.stringify({ works: filenames }),
+    "utf8"
+  );
+  return filenames;
 }
 
 export function saveAsCorpusInputWork(

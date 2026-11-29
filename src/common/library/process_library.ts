@@ -2,7 +2,6 @@ import { assert, assertEqual } from "@/common/assert";
 import { envVar } from "@/common/env_vars";
 import { buildCorpus } from "@/common/library/corpus/build_corpus";
 import {
-  latinWorksFromLibrary,
   LIB_CORPUS_INPUT_DIR,
   saveAsCorpusInputWork,
 } from "@/common/library/corpus/corpus_library_utils";
@@ -332,6 +331,6 @@ export async function processLibrary({
   console.log(`Preprocessed ${v2Works.length} V2 works into ${outputDir}`);
   v2Works.length = 0;
   if (shouldBuildCorpus) {
-    await buildCorpus(latinWorksFromLibrary(corpusInputDir));
+    await buildCorpus(corpusInputDir);
   }
 }

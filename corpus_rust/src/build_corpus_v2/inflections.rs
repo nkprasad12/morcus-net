@@ -29,7 +29,7 @@ pub(super) const GRAMMAR_DIM_MAX: [usize; 7] = [7, 2, 4, 6, 3, 7, 2];
 
 pub(super) const NUM_GRAMMAR_DIMS: usize = GRAMMAR_DIM_MAX.len();
 
-/// Exact TS key order from `createEmptyCorpusIndex()` after `delete obj.indices.word`.
+/// Canonical grammatical dimension names in `latin_corpus.json` `indices` key order.
 pub(super) const GRAMMAR_DIM_NAMES: [&str; NUM_GRAMMAR_DIMS] = [
     "case", "number", "gender", "tense", "person", "mood", "voice",
 ];
@@ -66,8 +66,8 @@ pub(super) fn pack_inflection_offset(
 }
 
 /// Packs Morceus `WordInflectionData` into the 31-bit corpus inflection mask consumed by
-/// `corpus_query_engine::corpus_result_resolution` (and mirroring
-/// `packWordInflectionDataForCorpus` in `src/common/library/corpus/build_corpus.ts`).
+/// `corpus_query_engine::corpus_result_resolution` (case, number, gender, person, mood, voice,
+/// tense; degree is skipped because corpus indices do not track degree).
 ///
 /// Only valid enum ranges (matching `morceus::inflection_data::expand_inflection_data`) are
 /// accepted so malformed deserialized bits cannot bleed across fields or set bit 31.

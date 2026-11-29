@@ -1,3 +1,4 @@
+import { assertType } from "@/common/assert";
 import {
   CORPUS_DIR,
   MAX_QUERY_BODY_LENGTH,
@@ -6,6 +7,59 @@ import {
 } from "@/common/library/corpus/corpus_common";
 import { singletonOf } from "@/common/misc_utils";
 import { timed } from "@/common/timing/timed_invocation";
+import { isNumber, matchesObject } from "@/web/utils/rpc/parsing";
+
+function loadCorpusRustBindings(): any {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require(`${process.cwd()}/build/corpus-rust-bindings`);
+  } catch {
+    throw "Missing Rust corpus bindings. Run `npm run setup-node-bindgen`.";
+  }
+}
+
+export interface RustBuildCorpusConfig {
+  inputDir: string;
+  tablesPath: string;
+  outputDir: string;
+  jsonPathPrefix?: string;
+  numThreads?: number;
+}
+
+export interface RustBuildCorpusStats {
+  totalWorks: number;
+  totalWords: number;
+  numTokens: number;
+  uniqueWords: number;
+  uniqueLemmata: number;
+  breaksHardPushes: number;
+}
+
+const isRustBuildCorpusStats = matchesObject<RustBuildCorpusStats>({
+  totalWorks: isNumber,
+  totalWords: isNumber,
+  numTokens: isNumber,
+  uniqueWords: isNumber,
+  uniqueLemmata: isNumber,
+  breaksHardPushes: isNumber,
+});
+
+/**
+ * Builds the 7 core corpus files via the native Rust corpus builder NAPI binding.
+ */
+export function buildCorpusCore(
+  config: RustBuildCorpusConfig
+): RustBuildCorpusStats {
+  const bindings = loadCorpusRustBindings();
+  const raw: string = bindings.buildCorpusCore(
+    config.inputDir,
+    config.tablesPath,
+    config.outputDir,
+    config.jsonPathPrefix,
+    config.numThreads
+  );
+  return assertType(JSON.parse(raw), isRustBuildCorpusStats);
+}
 
 /**
  * A query engine that uses Rust for querying the corpus.
@@ -14,19 +68,14 @@ import { timed } from "@/common/timing/timed_invocation";
  * Build the Rust bindings with:
  * `npm run setup-node-bindgen`.
  *
- * The rust code is located in `src/corpus-rust/`.
+ * The rust code is located in `corpus_rust/`.
  */
 export class RustCorpusQueryEngine {
   private readonly engine: any;
 
   constructor(corpusDir: string) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const query_engine = require(`${process.cwd()}/build/corpus-rust-bindings`);
-      this.engine = new query_engine.QueryEngineWrapper(corpusDir);
-    } catch (error) {
-      throw "Missing Rust corpus bindings. Run `npm run setup-node-bindgen`.";
-    }
+    const query_engine = loadCorpusRustBindings();
+    this.engine = new query_engine.QueryEngineWrapper(corpusDir);
   }
 
   queryCorpus(request: CorpusQueryRequest): string {

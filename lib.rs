@@ -5,7 +5,9 @@
 
 use corpus::{
     api::{PageData, QueryOptions},
-    build_corpus_v2::string_processing,
+    build_corpus_v2::{
+        BuildCorpusConfig, BuildCorpusStats, build_corpus_with_config, string_processing,
+    },
     corpus_index::deserialize_corpus,
     corpus_query_engine::CorpusQueryEngine,
 };
@@ -281,4 +283,65 @@ fn check_corpus_string_processing(request_json: String) -> Result<String, String
         }
     })?;
     serde_json::to_string(&response).map_err(|e| format!("Failed to serialize response: {e}"))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WireBuildCorpusStats {
+    total_works: u32,
+    total_words: u32,
+    num_tokens: u32,
+    unique_words: u32,
+    unique_lemmata: u32,
+    breaks_hard_pushes: u32,
+}
+
+impl From<BuildCorpusStats> for WireBuildCorpusStats {
+    fn from(stats: BuildCorpusStats) -> Self {
+        Self {
+            total_works: stats.total_works,
+            total_words: stats.total_words,
+            num_tokens: stats.num_tokens,
+            unique_words: stats.unique_words,
+            unique_lemmata: stats.unique_lemmata,
+            breaks_hard_pushes: stats.breaks_hard_pushes,
+        }
+    }
+}
+
+/// Builds the 7 core corpus artifacts via `corpus::build_corpus_v2::build_corpus_with_config`
+/// and returns JSON-serialized `WireBuildCorpusStats`.
+#[node_bindgen]
+fn build_corpus_core(
+    input_dir: String,
+    tables_path: String,
+    output_dir: String,
+    json_path_prefix: Option<String>,
+    num_threads: Option<u32>,
+) -> Result<String, String> {
+    let num_threads = num_threads
+        .map(|n| usize::try_from(n).map_err(|_| format!("Invalid num_threads value '{n}'")))
+        .transpose()?;
+    let config = BuildCorpusConfig {
+        input_dir,
+        tables_path,
+        output_dir,
+        json_path_prefix,
+        num_threads,
+    };
+    let stats = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        build_corpus_with_config(&config)
+    }))
+    .map_err(|panic_payload| {
+        if let Some(s) = panic_payload.downcast_ref::<&str>() {
+            format!("Corpus build panicked: {s}")
+        } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+            format!("Corpus build panicked: {s}")
+        } else {
+            "Corpus build panicked with non-string payload".to_string()
+        }
+    })?
+    .map_err(|e| e.to_string())?;
+    let wire = WireBuildCorpusStats::from(stats);
+    serde_json::to_string(&wire).map_err(|e| format!("Failed to serialize build stats: {e}"))
 }
