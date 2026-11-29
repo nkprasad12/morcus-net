@@ -200,6 +200,8 @@ An uncurated catalog of Latin texts that Morcus does not process or store. Only 
 
 ### 4.2. Production Build Pipeline (`src/scripts/prod_build_steps.ts`)
 
+`npm run build` runs `npm run setup-rust && npm run build:app` (the `Dockerfile` splits `setup-rust` into a cached `deps` stage and runs `npm run build:app` in the `builder` stage):
+
 1. Compile Rust bindings (`setup-node-bindgen` via `cargo` and `nj-cli`).
 2. Run `src/scripts/prod_build_steps.ts`:
    - **Phase 0 (sequential, in-process):** `SETUP_DIRS` and `WRITE_COMMIT_ID` (populates `process.env.COMMIT_ID` for child workers).
