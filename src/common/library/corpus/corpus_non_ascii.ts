@@ -4,7 +4,7 @@ import path from "path";
 import { assert } from "@/common/assert";
 import type { CorpusInputWork } from "@/common/library/corpus/corpus_common";
 import { latinWorksFromLibrary } from "@/common/library/corpus/corpus_library_utils";
-import { normalizeCorpusToken } from "@/common/library/corpus/corpus_normalization";
+import { normalizeCorpusToken } from "@/common/corpus_string_processing";
 import { processTokens } from "@/common/text_cleaning";
 
 export const NON_ASCII_RATCHET_SCHEMA_VERSION = 1;

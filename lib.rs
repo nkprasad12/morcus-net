@@ -5,6 +5,7 @@
 
 use corpus::{
     api::{PageData, QueryOptions},
+    build_corpus_v2::string_processing,
     corpus_index::deserialize_corpus,
     corpus_query_engine::CorpusQueryEngine,
 };
@@ -13,7 +14,7 @@ use morceus::{
     indices::{CrunchResult, CruncherOptions, CruncherTables},
     inflection_data::WordInflectionData,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 
 use node_bindgen::derive::node_bindgen;
@@ -185,4 +186,99 @@ impl Cruncher {
             .collect();
         serde_json::to_string(&results).map_err(|_| "Failed to serialize result".to_string())
     }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StringProcessingCheckRequest {
+    #[serde(default)]
+    include_bmp_break_codepoints: bool,
+    #[serde(default)]
+    process_tokens: Vec<String>,
+    #[serde(default)]
+    strip_editorial_brackets: Vec<String>,
+    #[serde(default)]
+    fold_latin_ligatures_and_numerals: Vec<String>,
+    #[serde(default)]
+    normalize_corpus_token: Vec<String>,
+    #[serde(default)]
+    clean_lemma: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StringProcessingCheckResponse {
+    bmp_break_codepoints: Vec<u32>,
+    process_tokens: Vec<Vec<(String, bool)>>,
+    strip_editorial_brackets: Vec<String>,
+    fold_latin_ligatures_and_numerals: Vec<String>,
+    normalize_corpus_token: Vec<String>,
+    clean_lemma: Vec<String>,
+}
+
+/// Batch parity-verification entry point for `corpus::build_corpus_v2::string_processing`.
+/// Exercised by `src/common/library/corpus/string_processing_rust_parity.test.ts`.
+#[node_bindgen]
+fn check_corpus_string_processing(request_json: String) -> Result<String, String> {
+    let req: StringProcessingCheckRequest = serde_json::from_str(&request_json)
+        .map_err(|e| format!("Failed to parse string processing check request: {e}"))?;
+    let response = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let bmp_break_codepoints = if req.include_bmp_break_codepoints {
+            (0u32..=0xFFFF)
+                .filter_map(char::from_u32)
+                .filter(|&c| string_processing::is_text_break_char(c))
+                .map(|c| c as u32)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let process_tokens = req
+            .process_tokens
+            .iter()
+            .map(|s| {
+                string_processing::process_tokens(s)
+                    .into_iter()
+                    .map(|(tok, is_word)| (tok.to_string(), is_word))
+                    .collect()
+            })
+            .collect();
+        let strip_editorial_brackets = req
+            .strip_editorial_brackets
+            .iter()
+            .map(|s| string_processing::strip_editorial_brackets(s).into_owned())
+            .collect();
+        let fold_latin_ligatures_and_numerals = req
+            .fold_latin_ligatures_and_numerals
+            .iter()
+            .map(|s| string_processing::fold_latin_ligatures_and_numerals(s).into_owned())
+            .collect();
+        let normalize_corpus_token = req
+            .normalize_corpus_token
+            .iter()
+            .map(|s| string_processing::normalize_corpus_token(s).into_owned())
+            .collect();
+        let clean_lemma = req
+            .clean_lemma
+            .iter()
+            .map(|s| string_processing::clean_lemma(s))
+            .collect();
+        StringProcessingCheckResponse {
+            bmp_break_codepoints,
+            process_tokens,
+            strip_editorial_brackets,
+            fold_latin_ligatures_and_numerals,
+            normalize_corpus_token,
+            clean_lemma,
+        }
+    }))
+    .map_err(|panic_payload| {
+        if let Some(s) = panic_payload.downcast_ref::<&str>() {
+            format!("String processing check panicked: {s}")
+        } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+            format!("String processing check panicked: {s}")
+        } else {
+            "String processing check panicked with non-string payload".to_string()
+        }
+    })?;
+    serde_json::to_string(&response).map_err(|e| format!("Failed to serialize response: {e}"))
 }

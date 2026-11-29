@@ -1,4 +1,5 @@
 import { assert, checkPresent } from "@/common/assert";
+import { cleanLemma } from "@/common/corpus_string_processing";
 import {
   combineLengthCombiners,
   isVowel,
@@ -545,12 +546,7 @@ function mergeIfCompatible(
   return result;
 }
 
-export function cleanLemma(lemma: string): string {
-  return lemma
-    .replaceAll("^", "\u0306")
-    .replaceAll("_", "\u0304")
-    .replaceAll("-", "");
-}
+export { cleanLemma } from "@/common/corpus_string_processing";
 
 const CANONICAL_CASE_ORDER: readonly LatinCase[] = [
   LatinCase.Nominative,

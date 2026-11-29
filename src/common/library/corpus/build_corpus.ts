@@ -10,7 +10,7 @@ import {
   type CorpusStringKeyIndexTypes,
   type InProgressLatinCorpus,
 } from "@/common/library/corpus/corpus_common";
-import { normalizeCorpusToken } from "@/common/library/corpus/corpus_normalization";
+import { normalizeCorpusToken } from "@/common/corpus_string_processing";
 import { writeCorpus } from "@/common/library/corpus/corpus_serialization";
 import { bytesToMib } from "@/common/misc_utils";
 import { processTokens } from "@/common/text_cleaning";

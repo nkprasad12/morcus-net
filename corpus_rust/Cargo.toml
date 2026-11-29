@@ -9,6 +9,9 @@ serde.workspace = true
 serde_json.workspace = true
 memmap2 = "0.9"
 libc = "0.2"
+rayon = "1.11"
+unicode-general-category = "1"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 criterion = {version = "0.3", features = ["html_reports"]}

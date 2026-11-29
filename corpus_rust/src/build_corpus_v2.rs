@@ -1,5 +1,5 @@
-mod library_utils;
-mod string_processing;
+pub mod library_utils;
+pub mod string_processing;
 
 use std::{fs, time::Instant};
 
@@ -9,9 +9,7 @@ use morceus::{
 };
 
 use crate::build_corpus_v2::{
-    library_utils::{
-        CorpusInputWork, LIB_CORPUS_INPUT_DIR, load_works_from_corpus_input_dir,
-    },
+    library_utils::{CorpusInputWork, LIB_CORPUS_INPUT_DIR, load_works_from_corpus_input_dir},
     string_processing::process_tokens,
 };
 
@@ -58,7 +56,8 @@ fn absorb_work<'a>(
 }
 
 pub fn build_corpus() -> Result<(), Box<dyn std::error::Error>> {
-    let works = load_works_from_corpus_input_dir(LIB_CORPUS_INPUT_DIR)?;
+    let works = load_works_from_corpus_input_dir(LIB_CORPUS_INPUT_DIR)
+        .map_err(|e| e as Box<dyn std::error::Error>)?;
 
     let tables = load_tables(TABLES_FILE)?;
     let crunch_options = CruncherOptions::default();

@@ -1,4 +1,4 @@
-import { normalizeCorpusToken } from "@/common/library/corpus/corpus_normalization";
+import { normalizeCorpusToken } from "@/common/corpus_string_processing";
 
 describe("normalizeCorpusToken", () => {
   it("strips macrons, breves, ictus, diaereses, circumflexes, underdots, overlines, and strokes on the Latin path", () => {
