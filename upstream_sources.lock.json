@@ -69,7 +69,7 @@
     "phi-public-domain-json": {
       "repo": "https://github.com/nkprasad12/phi-public-domain-json.git",
       "branch": "main",
-      "commit": "f51045b939e91562e75e396dcb02dd7c0fb561a4",
+      "commit": "41e17bb96e9c6592bec0bbc9f51eb463301cade4",
       "env": "PHI_JSON_ROOT"
     },
     "patrologia_latina-dev": {
