@@ -395,5 +395,48 @@ describe("common s3", () => {
         { prefix: "raw/source=morcus/", token: "2" },
       ]);
     });
+
+    it("parses a full 1,000-object listObjectsV2 page with quoted ETags", async () => {
+      const entries = Array.from(
+        { length: 1000 },
+        (_, i) =>
+          `<Contents><Key>raw/k${i}.jsonl.gz</Key><Size>${i}</Size>` +
+          `<ETag>&quot;etag${i}&quot;</ETag></Contents>`
+      ).join("");
+      const xml =
+        `<?xml version="1.0" encoding="UTF-8"?>` +
+        `<ListBucketResult><IsTruncated>false</IsTruncated>${entries}</ListBucketResult>`;
+      const bigServer = http.createServer((_req, res) => {
+        res.statusCode = 200;
+        res.setHeader("content-type", "application/xml");
+        res.end(xml);
+      });
+      await new Promise<void>((resolve) =>
+        bigServer.listen(0, "127.0.0.1", () => resolve())
+      );
+      try {
+        const addr = bigServer.address();
+        const port = typeof addr === "object" && addr ? addr.port : 0;
+        const client = new S3Client(
+          parseTelemetryStorageUri(
+            `http://testKey:testSecret@127.0.0.1:${port}/telemetry-bucket`
+          )!
+        );
+        const listed = await client.listObjectsV2("raw/");
+        expect(listed).toHaveLength(1000);
+        expect(listed[0]).toEqual({
+          key: "raw/k0.jsonl.gz",
+          size: 0,
+          etag: "etag0",
+        });
+        expect(listed[999]).toEqual({
+          key: "raw/k999.jsonl.gz",
+          size: 999,
+          etag: "etag999",
+        });
+      } finally {
+        await new Promise<void>((resolve) => bigServer.close(() => resolve()));
+      }
+    });
   });
 });

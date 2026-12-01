@@ -38,7 +38,10 @@ const LIST_XML_PARSER = new XMLParser({
   ignoreAttributes: true,
   parseTagValue: false,
   trimValues: false,
-  processEntities: true,
+  // S3 ListObjectsV2 returns up to 1,000 objects per page, each with
+  // `&quot;...&quot;` around `<ETag>` (2,000+ entity expansions per page),
+  // which exceeds fast-xml-parser's default limit of 1,000.
+  processEntities: { enabled: true, maxTotalExpansions: 10_000 },
   isArray: (tagName) => tagName === "Contents",
 });
 
