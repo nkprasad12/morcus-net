@@ -700,15 +700,22 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 self.assertEqual(
                     five_min_x["axis"], {"format": "%H:%M", "tickCount": "hour"}
                 )
-                for b_name, exp_fmt in (
-                    ("5min", "%b %d %H:%M UTC"),
-                    ("hour", "%b %d %H:%M UTC"),
-                    ("day", "%a %b %d, %Y"),
-                    ("week", "%a %b %d, %Y"),
+                for b_name, exp_label in (
+                    ("5min", "Nov 17 00:00 UTC"),
+                    ("hour", "Nov 17 00:00 UTC"),
+                    ("day", "Tue Nov 17, 2026"),
+                    ("week", "Tue Nov 17, 2026"),
                 ):
-                    tip_spec = defs["time_tooltip"]("bucket_ts", b_name).to_dict()
-                    self.assertEqual(tip_spec["format"], exp_fmt)
-                    self.assertEqual(tip_spec["formatType"], "utc")
+                    labeled = defs["add_time_label"](
+                        defs["utc_df"](
+                            [{"bucket_ts": resources[0]["bucket_ts"]}], "bucket_ts"
+                        ),
+                        "bucket_ts",
+                        b_name,
+                    )
+                    self.assertEqual(labeled["_time_label"].iloc[0], exp_label)
+                # Ensure no chart spec uses Vega-Lite's unsupported formatType="utc".
+                self.assertNotIn('"formatType": "utc"', json.dumps(res_spec))
 
                 # Exercise >5000 chart rows to ensure Altair MaxRowsError is avoided.
                 big_raw = (

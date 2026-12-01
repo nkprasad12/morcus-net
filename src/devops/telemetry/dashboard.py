@@ -85,9 +85,23 @@ def _():
             axis=axis,
         )
 
-    def time_tooltip(field: str, bucket: str, title: str = "Bucket") -> alt.Tooltip:
-        fmt = "%b %d %H:%M UTC" if bucket in ("5min", "hour") else "%a %b %d, %Y"
-        return alt.Tooltip(f"{field}:T", title=title, format=fmt, formatType="utc")
+    def time_label_format(bucket: str) -> str:
+        return "%b %d %H:%M UTC" if bucket in ("5min", "hour") else "%a %b %d, %Y"
+
+    def add_time_label(
+        df: pd.DataFrame,
+        field: str,
+        bucket: str,
+        label_col: str = "_time_label",
+    ) -> pd.DataFrame:
+        # Format UTC bucket timestamps in Python rather than using Vega-Lite's
+        # `formatType: "utc"` (which Vega-Lite doesn't support and renders as NaN).
+        out = df.copy()
+        if not out.empty and field in out.columns:
+            out[label_col] = pd.to_datetime(out[field], utc=True).dt.strftime(
+                time_label_format(bucket)
+            )
+        return out
 
     def vega_truthy(expr: str) -> str:
         # Marimo serializes Altair DataFrames as CSV where booleans arrive as "True"/"False" strings.
@@ -106,7 +120,8 @@ def _():
         extra_tooltips: list[alt.Tooltip] | None = None,
         fixed_color: str = "#2563eb",
     ):
-        tooltips: list[alt.Tooltip] = [time_tooltip("bucket_ts", bucket)]
+        df = add_time_label(df, "bucket_ts", bucket)
+        tooltips: list[alt.Tooltip] = [alt.Tooltip("_time_label:N", title="Bucket")]
         if color_field:
             tooltips.append(
                 alt.Tooltip(f"{color_field}:N", title=color_title or color_field)
@@ -228,8 +243,9 @@ def _():
         faded_expr: str | None = None,
         extra_tooltips: list[alt.Tooltip] | None = None,
     ):
+        df = add_time_label(df, "bucket_ts", bucket)
         tooltips: list[alt.Tooltip] = [
-            time_tooltip("bucket_ts", bucket),
+            alt.Tooltip("_time_label:N", title="Bucket"),
             alt.Tooltip(f"{color_field}:N", title=color_title),
             alt.Tooltip(f"{y_field}:Q", title=y_title),
         ]
@@ -280,6 +296,7 @@ def _():
 
     return (
         Path,
+        add_time_label,
         alt,
         bar_chart,
         datetime,
@@ -292,7 +309,6 @@ def _():
         pd,
         telemetry_duckdb,
         time,
-        time_tooltip,
         time_x,
         timezone,
         utc_df,
@@ -411,6 +427,7 @@ def _(
 
 @app.cell
 def _(
+    add_time_label,
     alt,
     bucket_dropdown,
     con,
@@ -424,7 +441,6 @@ def _(
     preset_dropdown,
     routes_multiselect,
     source_dropdown,
-    time_tooltip,
     time_x,
     timezone,
     utc_df,
@@ -493,12 +509,12 @@ def _(
         layers = [base_chart]
         if not releases_df.empty:
             rel_layer = (
-                alt.Chart(releases_df)
+                alt.Chart(add_time_label(releases_df, "ts", "hour"))
                 .mark_rule(color="#d97706", strokeDash=[5, 4], strokeWidth=1.5)
                 .encode(
                     x=time_x("ts", bucket, tick_values=w_ticks),
                     tooltip=[
-                        time_tooltip("ts", "hour", title="Release time"),
+                        alt.Tooltip("_time_label:N", title="Release time"),
                         alt.Tooltip("short_build:N", title="Build"),
                         alt.Tooltip("prev_build:N", title="Prev build"),
                     ],
@@ -507,12 +523,12 @@ def _(
             layers.append(rel_layer)
         if include_restarts and not restarts_df.empty:
             rst_layer = (
-                alt.Chart(restarts_df)
+                alt.Chart(add_time_label(restarts_df, "ts", "hour"))
                 .mark_rule(color="#dc2626", strokeDash=[2, 3], strokeWidth=1.5)
                 .encode(
                     x=time_x("ts", bucket, tick_values=w_ticks),
                     tooltip=[
-                        time_tooltip("ts", "hour", title="Restart time"),
+                        alt.Tooltip("_time_label:N", title="Restart time"),
                         alt.Tooltip("bootId:N", title="bootId"),
                         alt.Tooltip("prev_boot_id:N", title="Prev bootId"),
                     ],
