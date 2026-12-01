@@ -246,10 +246,10 @@ This may be required when updating Python versions.
 
 The following should be done at regular intervals:
 
-- Update the `fast-forward` token on `GitHub`: required for pushing to `main`. Due _before_ `2026/12/01`.
+- Update the `fast-forward` token on `GitHub`: required for pushing to `main`. Due _before_ `2027/12/01`.
   - Go to account settings, and rotate the token.
   - Copy the rotated value into `morcus-net` settings (under `Secrets` currently).
-- Update the token used on the server for writing to `GitHub` issues. Due _before_ `2026/12/01`.
+- Update the token used on the server for writing to `GitHub` issues. Due _before_ `2027/12/01`.
   - Go to account settings, and rotate the token.
   - Update the value of `GITHUB_TOKEN` in the `.env` file on the VM.
   - Restart the server (`docker compose down ; docker compose up -d`).
