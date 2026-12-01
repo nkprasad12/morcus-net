@@ -240,6 +240,11 @@ def _utc_date_bounds(start_ms: int, end_ms: int) -> tuple[str, str]:
     return start_dt, end_dt
 
 
+def sort_sources(sources: list[str]) -> list[str]:
+    """Orders non-`dev-` sources ahead of `dev-` sources, alphabetically within each group."""
+    return sorted(sources, key=lambda s: (s.startswith("dev-"), s))
+
+
 def list_filter_options(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
     """Returns distinct sources, default source, route names, and timestamp bounds."""
     source_rows = con.execute(
@@ -253,7 +258,7 @@ def list_filter_options(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         ORDER BY source
         """
     ).fetchall()
-    sources = [str(r[0]) for r in source_rows]
+    sources = sort_sources([str(r[0]) for r in source_rows])
     default_source = (
         "prod" if "prod" in sources else (sources[0] if sources else "prod")
     )

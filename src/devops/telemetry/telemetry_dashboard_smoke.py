@@ -830,6 +830,35 @@ class TelemetryDashboardSmoke(unittest.TestCase):
             finally:
                 con.close()
 
+    def test_source_selector_deprioritizes_dev_prefix(self) -> None:
+        self.assertEqual(
+            dq.sort_sources(["dev-nc-rs", "prod-nc-rs", "dev-alpha", "staging"]),
+            ["prod-nc-rs", "staging", "dev-alpha", "dev-nc-rs"],
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            t0 = 1794909600000  # 2026-11-17T10:00:00Z
+            parquet_dir = root / "parquet"
+            empty_dir = root / "empty"
+            for src in ("dev-nc-rs", "prod-nc-rs"):
+                raw_path = root / f"{src}.jsonl.gz"
+                with gzip.open(raw_path, "wt", encoding="utf-8") as fh:
+                    fh.write(
+                        json.dumps({"timestamp": t0, "source": src, "rss": 100}) + "\n"
+                    )
+                telemetry_duckdb.rebuild_partition(
+                    "ServerHealth",
+                    [str(raw_path)],
+                    parquet_dir / f"source={src}/ServerHealth/dt=2026-11-17/data.parquet",
+                )
+            con = telemetry_duckdb.connect_with_views(parquet_dir, empty_dir=empty_dir)
+            try:
+                opts = dq.list_filter_options(con)
+                self.assertEqual(opts["sources"], ["prod-nc-rs", "dev-nc-rs"])
+                self.assertEqual(opts["default_source"], "prod-nc-rs")
+            finally:
+                con.close()
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(TelemetryDashboardSmoke)
