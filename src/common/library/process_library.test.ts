@@ -16,7 +16,7 @@ import {
   urlify,
   urlifyAuthor,
 } from "@/common/library/library_slugs";
-import { ENABLED_PHI_WORKS } from "@/common/library/process_phi_json";
+import { STRICT_PD_PHI_WORKS } from "@/common/library/process_phi_json";
 import { parseRawXml } from "@/common/xml/xml_utils";
 import { replaceEnvVar } from "@/common/test_helpers";
 import {
@@ -236,7 +236,7 @@ describe("pinned slugs", () => {
     ]) {
       expect(
         onboarded.has(id) ||
-          ENABLED_PHI_WORKS.has(id) ||
+          STRICT_PD_PHI_WORKS.has(id) ||
           PINNED_PHASE_2B_WORKS.has(id) ||
           PINNED_NON_PERSEUS_WORKS.has(id)
       ).toBe(true);

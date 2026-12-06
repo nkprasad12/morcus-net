@@ -139,13 +139,12 @@ export const PHI_AUTHOR_ALIASES: Readonly<Record<string, string>> = {
 };
 
 /**
- * Works currently enabled for production ingestion by `processPhiJson()`.
- * Includes all 396 strict `<= 1930` public-domain PHI 5.3 works:
- * 2 regenerated baseline works, 13 structured-prose works, 10 major scholia
- * works (Servius & Porphyrio), 34 page/line prose treatises, and 337 verse
- * and prose fragment works (Phases 3 & 4).
+ * All 396 strict `<= 1930` public-domain PHI 5.3 works configured for the v2
+ * ingestion pipeline: 2 baseline works, 13 structured-prose works, 10 major
+ * scholia works (Servius & Porphyrio), 34 page/line prose treatises, and 337
+ * verse and prose fragment works (Phases 3 & 4).
  */
-export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
+export const STRICT_PD_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   "phi-json-lat0004.001",
   "phi-json-lat0005.001",
   "phi-json-lat0007.001",
@@ -543,6 +542,23 @@ export const ENABLED_PHI_WORKS: ReadonlySet<string> = new Set<string>([
   "phi-json-lat9505.004",
   "phi-json-lat9510.001",
 ]);
+
+/**
+ * The 2 PHI works already live in production prior to the strict-PD expansion:
+ * Seneca (*Naturales Quaestiones*) and Suetonius (*De Vita Caesarum*).
+ */
+export const BASELINE_PHI_WORKS: ReadonlySet<string> = new Set<string>([
+  "phi-json-lat1017.016",
+  "phi-json-lat1348.001",
+]);
+
+/**
+ * Works currently enabled for production ingestion by `processPhiJson()`.
+ * Held at `BASELINE_PHI_WORKS` while the `/library` UX and corpus vetting for
+ * the remaining 394 works in `STRICT_PD_PHI_WORKS` are finalized. Flip to
+ * `STRICT_PD_PHI_WORKS` to enable the full set.
+ */
+export const ENABLED_PHI_WORKS: ReadonlySet<string> = BASELINE_PHI_WORKS;
 
 /** Per-work overrides and audited collision resolutions. */
 export const PHI_WORK_CONFIG: Readonly<Record<string, PhiWorkConfig>> = {

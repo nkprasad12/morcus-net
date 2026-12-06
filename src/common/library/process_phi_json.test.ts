@@ -6,6 +6,7 @@ import {
   ENABLED_PHI_WORKS,
   PHI_WORK_CONFIG,
   processPhiJson,
+  STRICT_PD_PHI_WORKS,
   type PhiDecodedLine,
   type PhiWorkJson,
 } from "@/common/library/process_phi_json";
@@ -778,6 +779,12 @@ describe("processPhiJson", () => {
         idtLevels: ["life", "chapter", "section", "line"],
       }
     );
+    const staged = createPhiWorkJson([[["1", "1"], "Staged strict-PD work."]], {
+      authorCode: "0684",
+      workCode: "001",
+      workId: "phi-json-lat0684.001",
+      idtLevels: ["page", "line"],
+    });
     const disabled = createPhiWorkJson([[["1", "1"], "Not yet enabled."]], {
       authorCode: "9999",
       workCode: "001",
@@ -794,6 +801,10 @@ describe("processPhiJson", () => {
       JSON.stringify(seneca)
     );
     fs.writeFileSync(
+      path.join(worksDir, "lat0684.001.json"),
+      JSON.stringify(staged)
+    );
+    fs.writeFileSync(
       path.join(worksDir, "lat9999.001.json"),
       JSON.stringify(disabled)
     );
@@ -805,8 +816,8 @@ describe("processPhiJson", () => {
 
     expect(ENABLED_PHI_WORKS.has("phi-json-lat1017.016")).toBe(true);
     expect(ENABLED_PHI_WORKS.has("phi-json-lat1348.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat0684.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat1236.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat0684.001")).toBe(false);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1236.001")).toBe(false);
     expect(ENABLED_PHI_WORKS.has("phi-json-lat9999.001")).toBe(false);
 
     const results = processPhiJson(tempDir);
@@ -925,12 +936,15 @@ describe("processPhiJson", () => {
     expect(work.pages[0].rows).toEqual([0, 3]);
   });
 
-  it("enables all 396 strict-PD PHI works including Phases 3 & 4", () => {
-    expect(ENABLED_PHI_WORKS.size).toBe(396);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat1518.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat0097.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat0890.001")).toBe(true);
-    expect(ENABLED_PHI_WORKS.has("phi-json-lat1285.001")).toBe(true);
+  it("tracks all 396 strict-PD PHI works while enabling only the 2 baseline works", () => {
+    expect(STRICT_PD_PHI_WORKS.size).toBe(396);
+    expect(STRICT_PD_PHI_WORKS.has("phi-json-lat1518.001")).toBe(true);
+    expect(STRICT_PD_PHI_WORKS.has("phi-json-lat0097.001")).toBe(true);
+    expect(STRICT_PD_PHI_WORKS.has("phi-json-lat0890.001")).toBe(true);
+    expect(STRICT_PD_PHI_WORKS.has("phi-json-lat1285.001")).toBe(true);
+    expect(ENABLED_PHI_WORKS.size).toBe(2);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1017.016")).toBe(true);
+    expect(ENABLED_PHI_WORKS.has("phi-json-lat1348.001")).toBe(true);
   });
 
   it("forces verse mode for Plautus Argumenta (argument/line) and preserves line breaks", () => {

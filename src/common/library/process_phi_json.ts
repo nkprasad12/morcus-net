@@ -52,8 +52,10 @@ import fs from "fs";
 import path from "path";
 
 export {
+  BASELINE_PHI_WORKS,
   ENABLED_PHI_WORKS,
   PHI_WORK_CONFIG,
+  STRICT_PD_PHI_WORKS,
   type NonContiguousIdResolution,
   type PhiBoundaryCarryMode,
   type PhiCarryOverStats,
