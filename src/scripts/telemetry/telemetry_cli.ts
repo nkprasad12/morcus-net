@@ -269,6 +269,9 @@ function getPython(deps: TelemetryCliDeps, venvDir: string): string {
   )(venvDir);
 }
 
+const SYNC_PROGRESS_STEP = 25;
+const SYNC_PROGRESS_INTERVAL_MS = 2_000;
+
 /**
  * Mirrors `raw/` from R2 into `.cache/telemetry/raw/` incrementally and
  * rebuilds Parquet partitions whose input files changed.
@@ -284,7 +287,8 @@ export async function syncTelemetry(
 }> {
   const paths = cachePaths(options.cacheDir ?? DEFAULT_TELEMETRY_CACHE_DIR);
   const s3 = getS3Client(options);
-  const nowMs = (options.now ?? (() => Date.now()))();
+  const nowFn = options.now ?? (() => Date.now());
+  const nowMs = nowFn();
   const runPy = options.runPython ?? defaultRunPython;
 
   const listPrefix =
@@ -292,6 +296,7 @@ export async function syncTelemetry(
       ? `raw/source=${options.source}/`
       : "raw/";
 
+  console.log(`[telemetry sync] Listing objects under ${listPrefix}...`);
   let remoteObjects;
   try {
     remoteObjects = await s3.listObjectsV2(listPrefix);
@@ -313,19 +318,39 @@ export async function syncTelemetry(
     existingSizes
   );
 
+  console.log(
+    `[telemetry sync] Found ${remoteObjects.length} remote object(s) ` +
+      `(${mirrorDiff.toDownload.length} to download, ${mirrorDiff.unchangedCount} unchanged).`
+  );
+
   const missingKeys = new Set<string>();
+  const totalDownloads = mirrorDiff.toDownload.length;
+  let completedDownloads = 0;
+  let lastProgressMs = nowFn();
   for (const obj of mirrorDiff.toDownload) {
     const body = await s3.getObject(obj.key);
     if (body === null) {
       missingKeys.add(obj.key);
       delete mirrorDiff.nextManifest.objects[obj.key];
-      continue;
+    } else {
+      const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
+      await mkdir(dirname(localPath), { recursive: true });
+      const tmpPath = `${localPath}.tmp-${process.pid}`;
+      await writeFile(tmpPath, body);
+      await rename(tmpPath, localPath);
     }
-    const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
-    await mkdir(dirname(localPath), { recursive: true });
-    const tmpPath = `${localPath}.tmp-${process.pid}`;
-    await writeFile(tmpPath, body);
-    await rename(tmpPath, localPath);
+    completedDownloads++;
+    const tickMs = nowFn();
+    if (
+      completedDownloads < totalDownloads &&
+      (completedDownloads % SYNC_PROGRESS_STEP === 0 ||
+        tickMs - lastProgressMs >= SYNC_PROGRESS_INTERVAL_MS)
+    ) {
+      lastProgressMs = tickMs;
+      console.log(
+        `[telemetry sync] Downloaded ${completedDownloads}/${totalDownloads} object(s)...`
+      );
+    }
   }
 
   // When filtering by `--source`, preserve other sources' mirror records while
@@ -357,6 +382,9 @@ export async function syncTelemetry(
   });
 
   if (partitionDiff.toRebuild.length > 0) {
+    console.log(
+      `[telemetry sync] Rebuilding ${partitionDiff.toRebuild.length} Parquet partition(s)...`
+    );
     const pythonBin = getPython(options, paths.venvDir);
     const planPath = join(paths.root, `.rebuild-plan-${process.pid}.json`);
     await mkdir(paths.root, { recursive: true });

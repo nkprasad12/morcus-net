@@ -7,6 +7,7 @@ import glob
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -134,20 +135,29 @@ def rebuild_from_plan(plan_path: Path) -> int:
     with open(plan_path, "r", encoding="utf-8") as f:
         plan = json.load(f)
     partitions: list[dict[str, Any]] = plan.get("partitions", [])
-    if not partitions:
+    total = len(partitions)
+    if total == 0:
         return 0
     con = duckdb.connect()
+    last_log = time.monotonic()
     try:
-        for item in partitions:
+        for idx, item in enumerate(partitions, start=1):
             rebuild_partition(
                 collection=item["collection"],
                 raw_files=item["files"],
                 out_parquet=Path(item["outPath"]),
                 con=con,
             )
+            now = time.monotonic()
+            if idx < total and (idx % 25 == 0 or now - last_log >= 2.0):
+                last_log = now
+                print(
+                    f"[telemetry sync] Rebuilt {idx}/{total} Parquet partition(s)...",
+                    flush=True,
+                )
     finally:
         con.close()
-    return len(partitions)
+    return total
 
 
 def connect_with_views(

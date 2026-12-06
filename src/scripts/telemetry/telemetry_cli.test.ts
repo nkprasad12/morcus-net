@@ -711,6 +711,70 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
       }
     });
 
+    it("logs sync progress during listing, downloads, and rebuild", async () => {
+      const cacheDir = join(tmpDir, "progress-cache");
+      const total = 30;
+      for (let i = 0; i < total; i++) {
+        objects.set(
+          `morcus-telemetry/raw/source=prod/ApiCalls/dt=2026-11-17/seg-${String(
+            i
+          ).padStart(3, "0")}.jsonl.gz`,
+          {
+            body: gzipSync(
+              `{"timestamp":${
+                1794873600000 + i
+              },"source":"prod","name":"/a","status":200,"latencyMs":1}\n`
+            ),
+            etag: `e-${i}`,
+          }
+        );
+      }
+
+      const mockRunPython = jest.fn((_py: string, args: readonly string[]) => {
+        if (args[0] === "rebuild") {
+          const planIdx = args.indexOf("--plan") + 1;
+          const plan = JSON.parse(readFileSync(args[planIdx], "utf8")) as {
+            partitions: Array<{ outPath: string }>;
+          };
+          for (const p of plan.partitions) {
+            mkdirSync(dirname(p.outPath), { recursive: true });
+            writeFileSync(p.outPath, "PAR1");
+          }
+          return { status: 0, stdout: "ok" };
+        }
+        return { status: 0, stdout: JSON.stringify([]) };
+      });
+
+      const logs: string[] = [];
+      const logSpy = jest
+        .spyOn(console, "log")
+        .mockImplementation((msg: unknown) => {
+          logs.push(String(msg));
+        });
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const res = await syncTelemetry({
+          cacheDir,
+          s3Client,
+          ensurePython: () => "python3",
+          runPython: mockRunPython,
+        });
+        expect(res.downloaded).toBe(total);
+        expect(res.rebuiltPartitions).toBe(1);
+        expect(logs).toEqual(
+          expect.arrayContaining([
+            "[telemetry sync] Listing objects under raw/...",
+            "[telemetry sync] Found 30 remote object(s) (30 to download, 0 unchanged).",
+            "[telemetry sync] Downloaded 25/30 object(s)...",
+            "[telemetry sync] Rebuilding 1 Parquet partition(s)...",
+          ])
+        );
+      } finally {
+        logSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
     it("syncs before marimo run on dashboard, and skips sync on edit", async () => {
       const cacheDir = join(tmpDir, "dash-cache");
       objects.set(
