@@ -329,7 +329,7 @@ def query_restart_markers(
         SELECT
             timestamp,
             ts AT TIME ZONE 'UTC' AS ts,
-            bootId,
+            boot_id,
             prev_boot_id,
             build
         FROM restart_markers
@@ -361,10 +361,10 @@ def query_resources(
             SELECT
                 {b_expr} AS bucket_ts,
                 ROUND(AVG(rss), 2) AS rss_mib,
-                ROUND(AVG(heapUsed), 2) AS heap_used_mib,
-                ROUND(AVG(heapTotal), 2) AS heap_total_mib,
+                ROUND(AVG(heap_used), 2) AS heap_used_mib,
+                ROUND(AVG(heap_total), 2) AS heap_total_mib,
                 ROUND(AVG(external), 2) AS external_mib,
-                ROUND(AVG(arrayBuffers), 2) AS array_buffers_mib,
+                ROUND(AVG(array_buffers), 2) AS array_buffers_mib,
                 COUNT(*) AS sample_count
             FROM server_health
             WHERE source = ?
@@ -421,15 +421,15 @@ def query_latency(
                 {b_expr} AS bucket_ts,
                 name,
                 COUNT(*) AS request_count,
-                ROUND(QUANTILE_CONT(latencyMs, 0.50), 2) AS p50_ms,
-                ROUND(QUANTILE_CONT(latencyMs, 0.90), 2) AS p90_ms,
-                ROUND(QUANTILE_CONT(latencyMs, 0.99), 2) AS p99_ms,
+                ROUND(QUANTILE_CONT(latency_ms, 0.50), 2) AS p50_ms,
+                ROUND(QUANTILE_CONT(latency_ms, 0.90), 2) AS p90_ms,
+                ROUND(QUANTILE_CONT(latency_ms, 0.99), 2) AS p99_ms,
                 (COUNT(*) < ?) AS low_count
             FROM api_calls
             WHERE source = ?
               AND dt BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
               AND timestamp BETWEEN ? AND ?
-              AND latencyMs IS NOT NULL
+              AND latency_ms IS NOT NULL
               {aborted_sql}
               {route_sql}
             GROUP BY bucket_ts, name
@@ -522,9 +522,9 @@ def query_traffic_people_vs_bots(
         WITH agg AS (
             SELECT
                 {b_expr} AS bucket_ts,
-                CAST(SUM(COALESCE(humanRequests, 0)) AS BIGINT) AS human_requests,
-                CAST(SUM(COALESCE(botRequests, 0)) AS BIGINT) AS bot_requests,
-                CAST(SUM(COALESCE(botHeavyRequests, 0)) AS BIGINT) AS bot_heavy_requests
+                CAST(SUM(COALESCE(human_requests, 0)) AS BIGINT) AS human_requests,
+                CAST(SUM(COALESCE(bot_requests, 0)) AS BIGINT) AS bot_requests,
+                CAST(SUM(COALESCE(bot_heavy_requests, 0)) AS BIGINT) AS bot_heavy_requests
             FROM server_health
             WHERE source = ?
               AND dt BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
@@ -604,12 +604,12 @@ def query_pipeline(
         WITH agg AS (
             SELECT
                 {b_expr} AS bucket_ts,
-                ROUND(MAX(COALESCE(spoolBytes, 0)) / 1048576.0, 3) AS max_spool_mib,
-                CAST(MAX(COALESCE(spoolSegments, 0)) AS BIGINT) AS max_spool_segments,
-                CAST(MAX(COALESCE(oldestPendingAgeSec, 0)) AS BIGINT) AS max_oldest_pending_sec,
-                CAST(SUM(COALESCE(uploadFailures, 0)) AS BIGINT) AS upload_failures,
-                CAST(SUM(COALESCE(droppedRows, 0)) AS BIGINT) AS dropped_rows,
-                CAST(SUM(COALESCE(corruptLines, 0)) AS BIGINT) AS corrupt_lines
+                ROUND(MAX(COALESCE(spool_bytes, 0)) / 1048576.0, 3) AS max_spool_mib,
+                CAST(MAX(COALESCE(spool_segments, 0)) AS BIGINT) AS max_spool_segments,
+                CAST(MAX(COALESCE(oldest_pending_age_sec, 0)) AS BIGINT) AS max_oldest_pending_sec,
+                CAST(SUM(COALESCE(upload_failures, 0)) AS BIGINT) AS upload_failures,
+                CAST(SUM(COALESCE(dropped_rows, 0)) AS BIGINT) AS dropped_rows,
+                CAST(SUM(COALESCE(corrupt_lines, 0)) AS BIGINT) AS corrupt_lines
             FROM server_health
             WHERE source = ?
               AND dt BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
@@ -681,12 +681,12 @@ def query_pipeline_status_rows(
             SELECT
                 source,
                 timestamp AS newest_health_ms,
-                oldestPendingAgeSec AS latest_delay_sec
+                oldest_pending_age_sec AS latest_delay_sec
             FROM (
                 SELECT
                     source,
                     timestamp,
-                    oldestPendingAgeSec,
+                    oldest_pending_age_sec,
                     ROW_NUMBER() OVER (PARTITION BY source ORDER BY timestamp DESC) AS rn
                 FROM server_health
                 WHERE source IS NOT NULL
@@ -696,8 +696,8 @@ def query_pipeline_status_rows(
         window_stats AS (
             SELECT
                 source,
-                CAST(SUM(COALESCE(droppedRows, 0) + COALESCE(corruptLines, 0)) AS BIGINT) AS lost_rows,
-                CAST(SUM(COALESCE(uploadFailures, 0)) AS BIGINT) AS upload_retries
+                CAST(SUM(COALESCE(dropped_rows, 0) + COALESCE(corrupt_lines, 0)) AS BIGINT) AS lost_rows,
+                CAST(SUM(COALESCE(upload_failures, 0)) AS BIGINT) AS upload_retries
             FROM server_health
             WHERE source IS NOT NULL
               AND dt BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)

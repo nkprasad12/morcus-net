@@ -529,8 +529,8 @@ def _(
                     x=time_x("ts", bucket, tick_values=w_ticks),
                     tooltip=[
                         alt.Tooltip("_time_label:N", title="Restart time"),
-                        alt.Tooltip("bootId:N", title="bootId"),
-                        alt.Tooltip("prev_boot_id:N", title="Prev bootId"),
+                        alt.Tooltip("boot_id:N", title="Boot ID"),
+                        alt.Tooltip("prev_boot_id:N", title="Prev boot ID"),
                     ],
                 )
             )

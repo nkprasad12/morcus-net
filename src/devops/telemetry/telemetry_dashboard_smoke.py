@@ -222,7 +222,7 @@ class TelemetryDashboardSmoke(unittest.TestCase):
 
                 restarts = dq.query_restart_markers(con, "prod", start_ms, end_ms)
                 self.assertEqual(len(restarts), 1)
-                self.assertEqual(restarts[0]["bootId"], "bootB")
+                self.assertEqual(restarts[0]["boot_id"], "bootB")
 
                 resources = dq.query_resources(con, "prod", start_ms, end_ms, "hour")
                 self.assertEqual(len(resources), 2)

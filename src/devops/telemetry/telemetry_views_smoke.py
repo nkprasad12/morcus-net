@@ -219,7 +219,7 @@ class TelemetryViewsSmoke(unittest.TestCase):
                 )
 
                 restarts = con.execute(
-                    "SELECT timestamp, prev_boot_id, bootId FROM restart_markers ORDER BY timestamp"
+                    "SELECT timestamp, prev_boot_id, boot_id FROM restart_markers ORDER BY timestamp"
                 ).fetchall()
                 self.assertEqual(
                     restarts,
@@ -235,6 +235,21 @@ class TelemetryViewsSmoke(unittest.TestCase):
                 ).fetchall()
                 self.assertEqual(len(ts_rows), 2)
                 self.assertIsNotNone(ts_rows[0][0])
+
+                # Verify all view columns use snake_case (no camelCase leakage).
+                for view_name in (
+                    "api_calls",
+                    "server_health",
+                    "release_markers",
+                    "restart_markers",
+                ):
+                    cols = [
+                        r[0] for r in con.execute(f"DESCRIBE {view_name}").fetchall()
+                    ]
+                    self.assertTrue(
+                        all(c == c.lower() for c in cols),
+                        f"{view_name} has non-snake_case columns: {cols}",
+                    )
             finally:
                 con.close()
 
@@ -364,7 +379,7 @@ class TelemetryViewsSmoke(unittest.TestCase):
             con = telemetry_duckdb.connect_with_views(parquet_dir, empty_dir=empty_dir)
             try:
                 rows = con.execute(
-                    "SELECT name, status, typeof(status), latencyMs, extras FROM api_calls"
+                    "SELECT name, status, typeof(status), latency_ms, extras FROM api_calls"
                 ).fetchall()
                 self.assertEqual(rows, [("/dicts", 200, "INTEGER", 12.5, None)])
             finally:

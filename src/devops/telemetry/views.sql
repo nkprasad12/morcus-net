@@ -11,10 +11,10 @@ SELECT
   build,
   name,
   status,
-  latencyMs,
-  inputLength,
-  outputLength,
-  userAgent,
+  latencyMs AS latency_ms,
+  inputLength AS input_length,
+  outputLength AS output_length,
+  userAgent AS user_agent,
   params,
   extras,
   extras->>'$.ui' AS ui,
@@ -57,24 +57,24 @@ WITH windowed AS (
     CAST(dt AS DATE) AS dt,
     source,
     build,
-    bootId,
+    bootId AS boot_id,
     rss,
-    heapTotal,
-    heapUsed,
+    heapTotal AS heap_total,
+    heapUsed AS heap_used,
     external,
-    arrayBuffers,
-    humanRequests,
-    humanLatencyMs,
-    botRequests,
-    botLatencyMs,
-    botHeavyRequests,
-    botHeavyLatencyMs,
-    spoolBytes,
-    spoolSegments,
-    oldestPendingAgeSec,
-    uploadFailures,
-    droppedRows,
-    corruptLines,
+    arrayBuffers AS array_buffers,
+    humanRequests AS human_requests,
+    humanLatencyMs AS human_latency_ms,
+    botRequests AS bot_requests,
+    botLatencyMs AS bot_latency_ms,
+    botHeavyRequests AS bot_heavy_requests,
+    botHeavyLatencyMs AS bot_heavy_latency_ms,
+    spoolBytes AS spool_bytes,
+    spoolSegments AS spool_segments,
+    oldestPendingAgeSec AS oldest_pending_age_sec,
+    uploadFailures AS upload_failures,
+    droppedRows AS dropped_rows,
+    corruptLines AS corrupt_lines,
     LAG(build IGNORE NULLS) OVER (PARTITION BY source ORDER BY timestamp) AS prev_build,
     LAG(bootId IGNORE NULLS) OVER (PARTITION BY source ORDER BY timestamp) AS prev_boot_id
   FROM read_parquet(
@@ -87,7 +87,7 @@ WITH windowed AS (
 SELECT
   *,
   (build IS NOT NULL AND prev_build IS NOT NULL AND build != prev_build) AS is_release,
-  (bootId IS NOT NULL AND prev_boot_id IS NOT NULL AND bootId != prev_boot_id) AS is_restart
+  (boot_id IS NOT NULL AND prev_boot_id IS NOT NULL AND boot_id != prev_boot_id) AS is_restart
 FROM windowed;
 
 CREATE OR REPLACE TEMP VIEW release_markers AS
@@ -107,7 +107,7 @@ SELECT
   timestamp,
   ts,
   dt,
-  bootId,
+  boot_id,
   prev_boot_id,
   build
 FROM server_health
