@@ -269,8 +269,27 @@ function getPython(deps: TelemetryCliDeps, venvDir: string): string {
   )(venvDir);
 }
 
+const SYNC_DOWNLOAD_CONCURRENCY = 8;
 const SYNC_PROGRESS_STEP = 25;
 const SYNC_PROGRESS_INTERVAL_MS = 2_000;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, concurrency), items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const current = items[nextIndex++];
+        await worker(current);
+      }
+    })
+  );
+}
 
 /**
  * Mirrors `raw/` from R2 into `.cache/telemetry/raw/` incrementally and
@@ -327,31 +346,35 @@ export async function syncTelemetry(
   const totalDownloads = mirrorDiff.toDownload.length;
   let completedDownloads = 0;
   let lastProgressMs = nowFn();
-  for (const obj of mirrorDiff.toDownload) {
-    const body = await s3.getObject(obj.key);
-    if (body === null) {
-      missingKeys.add(obj.key);
-      delete mirrorDiff.nextManifest.objects[obj.key];
-    } else {
-      const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
-      await mkdir(dirname(localPath), { recursive: true });
-      const tmpPath = `${localPath}.tmp-${process.pid}`;
-      await writeFile(tmpPath, body);
-      await rename(tmpPath, localPath);
+  await runWithConcurrency(
+    mirrorDiff.toDownload,
+    SYNC_DOWNLOAD_CONCURRENCY,
+    async (obj) => {
+      const body = await s3.getObject(obj.key);
+      if (body === null) {
+        missingKeys.add(obj.key);
+        delete mirrorDiff.nextManifest.objects[obj.key];
+      } else {
+        const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
+        await mkdir(dirname(localPath), { recursive: true });
+        const tmpPath = `${localPath}.tmp-${process.pid}`;
+        await writeFile(tmpPath, body);
+        await rename(tmpPath, localPath);
+      }
+      completedDownloads++;
+      const tickMs = nowFn();
+      if (
+        completedDownloads < totalDownloads &&
+        (completedDownloads % SYNC_PROGRESS_STEP === 0 ||
+          tickMs - lastProgressMs >= SYNC_PROGRESS_INTERVAL_MS)
+      ) {
+        lastProgressMs = tickMs;
+        console.log(
+          `[telemetry sync] Downloaded ${completedDownloads}/${totalDownloads} object(s)...`
+        );
+      }
     }
-    completedDownloads++;
-    const tickMs = nowFn();
-    if (
-      completedDownloads < totalDownloads &&
-      (completedDownloads % SYNC_PROGRESS_STEP === 0 ||
-        tickMs - lastProgressMs >= SYNC_PROGRESS_INTERVAL_MS)
-    ) {
-      lastProgressMs = tickMs;
-      console.log(
-        `[telemetry sync] Downloaded ${completedDownloads}/${totalDownloads} object(s)...`
-      );
-    }
-  }
+  );
 
   // When filtering by `--source`, preserve other sources' mirror records while
   // pruning keys deleted remotely under `raw/source=<source>/`.

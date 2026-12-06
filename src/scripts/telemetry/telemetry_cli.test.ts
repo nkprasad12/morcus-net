@@ -752,6 +752,20 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
           logs.push(String(msg));
         });
       const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const origGetObject = s3Client.getObject.bind(s3Client);
+      const getSpy = jest
+        .spyOn(s3Client, "getObject")
+        .mockImplementation(async (key: string) => {
+          inFlight++;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          try {
+            return await origGetObject(key);
+          } finally {
+            inFlight--;
+          }
+        });
       try {
         const res = await syncTelemetry({
           cacheDir,
@@ -761,6 +775,8 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
         });
         expect(res.downloaded).toBe(total);
         expect(res.rebuiltPartitions).toBe(1);
+        expect(maxInFlight).toBeGreaterThan(1);
+        expect(maxInFlight).toBeLessThanOrEqual(8);
         expect(logs).toEqual(
           expect.arrayContaining([
             "[telemetry sync] Listing objects under raw/...",
@@ -770,6 +786,7 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
           ])
         );
       } finally {
+        getSpy.mockRestore();
         logSpy.mockRestore();
         warnSpy.mockRestore();
       }
