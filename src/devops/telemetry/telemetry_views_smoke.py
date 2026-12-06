@@ -228,6 +228,13 @@ class TelemetryViewsSmoke(unittest.TestCase):
                         (1794875400000, "bootB", "bootC"),
                     ],
                 )
+
+                # DuckDB returns TIMESTAMPTZ (`ts`) via pytz; ensure fetching `ts` works.
+                ts_rows = con.execute(
+                    "SELECT ts FROM restart_markers ORDER BY timestamp"
+                ).fetchall()
+                self.assertEqual(len(ts_rows), 2)
+                self.assertIsNotNone(ts_rows[0][0])
             finally:
                 con.close()
 
