@@ -396,7 +396,7 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 controls_outputs = [
                     html
                     for html in rendered_outputs
-                    if "Source" in html
+                    if ("Source" in html or "marimo-anywidget" in html)
                     and "Window" in html
                     and "Bucket" in html
                     and "Routes (empty = all)" in html
@@ -865,6 +865,64 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 self.assertEqual(opts["default_source"], "prod-nc-rs")
             finally:
                 con.close()
+
+    def test_source_prefs_and_archive_filtering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prefs_path = Path(tmp) / "source_prefs.json"
+            # Missing file -> empty set
+            self.assertEqual(dq.load_source_prefs(prefs_path), set())
+
+            # Save and reload
+            dq.save_source_prefs(prefs_path, ["old-vm", "legacy-dev"])
+            self.assertEqual(dq.load_source_prefs(prefs_path), {"old-vm", "legacy-dev"})
+
+            # Malformed file -> graceful empty set
+            prefs_path.write_text("{not valid json", encoding="utf-8")
+            self.assertEqual(dq.load_source_prefs(prefs_path), set())
+            prefs_path.write_text('{"archived": "not-a-list"}', encoding="utf-8")
+            self.assertEqual(dq.load_source_prefs(prefs_path), set())
+
+        sources = ["dev-nc-rs", "old-vm", "prod", "dev-old"]
+        archived = {"old-vm", "dev-old"}
+
+        # Default: only active sources, non-dev first
+        opts, default_label = dq.build_source_dropdown_options(
+            sources, archived, include_archived=False
+        )
+        self.assertEqual(list(opts.keys()), ["prod", "dev-nc-rs"])
+        self.assertEqual(opts, {"prod": "prod", "dev-nc-rs": "dev-nc-rs"})
+        self.assertEqual(default_label, "prod")
+
+        # Include archived: active first, then archived with suffix mapping to raw source
+        opts_all, default_label_all = dq.build_source_dropdown_options(
+            sources, archived, include_archived=True
+        )
+        self.assertEqual(
+            list(opts_all.keys()),
+            ["prod", "dev-nc-rs", "old-vm (archived)", "dev-old (archived)"],
+        )
+        self.assertEqual(opts_all["old-vm (archived)"], "old-vm")
+        self.assertEqual(default_label_all, "prod")
+
+        # All sources archived -> fallback to showing all so dropdown is never empty
+        opts_fallback, default_fallback = dq.build_source_dropdown_options(
+            ["old-vm", "dev-old"], {"old-vm", "dev-old"}, include_archived=False
+        )
+        self.assertEqual(
+            list(opts_fallback.keys()), ["old-vm (archived)", "dev-old (archived)"]
+        )
+        self.assertEqual(default_fallback, "old-vm (archived)")
+
+        # Partitioning health status rows preserves sort_sources ordering
+        rows = [
+            {"source": "dev-nc-rs"},
+            {"source": "old-vm"},
+            {"source": "prod"},
+            {"source": "dev-old"},
+        ]
+        active_rows, archived_rows = dq.partition_status_rows(rows, archived)
+        self.assertEqual([r["source"] for r in active_rows], ["prod", "dev-nc-rs"])
+        self.assertEqual([r["source"] for r in archived_rows], ["old-vm", "dev-old"])
 
 
 if __name__ == "__main__":

@@ -947,5 +947,187 @@ describe("PR 2 telemetry CLI (env, manifest, sync, query, sources)", () => {
         errSpy.mockRestore();
       }
     });
+
+    it("suppresses stale warnings for archived sources in sync and groups them under [archived] in sources", async () => {
+      const cacheDir = join(tmpDir, "archived-cache");
+      const nowMs = 1_794_880_000_000;
+      const staleHealthMs = nowMs - 48 * 60 * 60 * 1000; // 48h old
+      const freshHealthMs = nowMs - 10 * 60 * 1000; // 10m old
+
+      await mkdir(join(cacheDir, "parquet"), { recursive: true });
+      await writeFile(
+        join(cacheDir, "source_prefs.json"),
+        JSON.stringify({ archived: ["old-vm"] })
+      );
+
+      objects.set(
+        "morcus-telemetry/raw/source=prod/ServerHealth/dt=2026-11-17/b1-000001.jsonl.gz",
+        { body: gzipSync('{"timestamp":1}\n'), etag: "e1" }
+      );
+      objects.set(
+        "morcus-telemetry/raw/source=old-vm/ServerHealth/dt=2026-11-17/b1-000001.jsonl.gz",
+        { body: gzipSync('{"timestamp":1}\n'), etag: "e2" }
+      );
+
+      const mockRunPython = jest.fn((_py: string, args: readonly string[]) => {
+        if (args[0] === "rebuild") {
+          return { status: 0, stdout: "" };
+        }
+        if (args[0] === "sources") {
+          return {
+            status: 0,
+            stdout: JSON.stringify([
+              {
+                source: "old-vm",
+                newestHealthMs: staleHealthMs,
+                healthRows: 5,
+                newestApiMs: staleHealthMs,
+                apiRows: 10,
+              },
+              {
+                source: "prod",
+                newestHealthMs: freshHealthMs,
+                healthRows: 20,
+                newestApiMs: freshHealthMs,
+                apiRows: 100,
+              },
+            ]),
+          };
+        }
+        return { status: 1, stdout: "" };
+      });
+
+      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        // Unfiltered sync skips stale warning for archived old-vm.
+        const syncAll = await syncTelemetry({
+          cacheDir,
+          s3Client,
+          now: () => nowMs,
+          ensurePython: () => "python3",
+          runPython: mockRunPython,
+        });
+        expect(syncAll.staleWarnings).toEqual([]);
+
+        // Explicitly targeting --source old-vm still surfaces its stale warning.
+        const syncExplicit = await syncTelemetry({
+          cacheDir,
+          source: "old-vm",
+          s3Client,
+          now: () => nowMs,
+          ensurePython: () => "python3",
+          runPython: mockRunPython,
+        });
+        expect(syncExplicit.staleWarnings).toHaveLength(1);
+        expect(syncExplicit.staleWarnings[0]).toMatch(/old-vm/);
+
+        // `sources` prints active first, then [archived] section with no stale warning.
+        logSpy.mockClear();
+        warnSpy.mockClear();
+        const srcRes = await listTelemetrySources({
+          cacheDir,
+          now: () => nowMs,
+          ensurePython: () => "python3",
+          runPython: mockRunPython,
+        });
+        expect(srcRes.sources).toHaveLength(2);
+        expect(srcRes.staleWarnings).toEqual([]);
+        const logged = logSpy.mock.calls.map((c) => String(c[0]));
+        const prodIdx = logged.findIndex((line) => line.startsWith("prod"));
+        const headerIdx = logged.findIndex((line) =>
+          line.includes("[archived]")
+        );
+        const oldIdx = logged.findIndex((line) => line.startsWith("old-vm"));
+        expect(prodIdx).toBeGreaterThanOrEqual(0);
+        expect(headerIdx).toBeGreaterThan(prodIdx);
+        expect(oldIdx).toBeGreaterThan(headerIdx);
+      } finally {
+        logSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
+
+    it("stops scheduling downloads on error, cleans up, warns on malformed prefs, and omits [archived] when empty", async () => {
+      const cacheDir = join(tmpDir, "err-prefs-cache");
+      const nowMs = 1_794_880_000_000;
+      await mkdir(join(cacheDir, "parquet"), { recursive: true });
+
+      // Malformed source_prefs.json logs a warning and omits [archived] header.
+      await writeFile(join(cacheDir, "source_prefs.json"), "{broken json");
+      const mockRunPython = jest.fn((_py: string, args: readonly string[]) => {
+        if (args[0] === "sources") {
+          return {
+            status: 0,
+            stdout: JSON.stringify([
+              {
+                source: "prod",
+                newestHealthMs: nowMs - 60_000,
+                healthRows: 10,
+                newestApiMs: nowMs - 60_000,
+                apiRows: 50,
+              },
+            ]),
+          };
+        }
+        return { status: 0, stdout: "" };
+      });
+      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+      const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        const srcRes = await listTelemetrySources({
+          cacheDir,
+          now: () => nowMs,
+          ensurePython: () => "python3",
+          runPython: mockRunPython,
+        });
+        expect(srcRes.sources).toHaveLength(1);
+        expect(warnSpy).toHaveBeenCalledWith(
+          expect.stringMatching(/Could not read source prefs/)
+        );
+        expect(
+          logSpy.mock.calls.some((c) => String(c[0]).includes("[archived]"))
+        ).toBe(false);
+
+        // Concurrent failure: 20 keys, key #2 rejects -> workers stop pulling remaining items.
+        const remoteObjs = Array.from({ length: 20 }, (_, i) => ({
+          key: `raw/source=prod/ApiCalls/dt=2026-11-17/b-${String(i).padStart(
+            3,
+            "0"
+          )}.jsonl.gz`,
+          size: 10,
+          etag: `e-${i}`,
+        }));
+        let started = 0;
+        const failingS3 = {
+          listObjectsV2: jest.fn(async () => remoteObjs),
+          getObject: jest.fn(async (key: string) => {
+            started++;
+            await new Promise((r) => setImmediate(r));
+            if (key.endsWith("b-002.jsonl.gz")) {
+              throw new Error("Simulated R2 503");
+            }
+            return gzipSync('{"timestamp":1}\n');
+          }),
+        } as unknown as S3Client;
+
+        await expect(
+          syncTelemetry({
+            cacheDir,
+            s3Client: failingS3,
+            now: () => nowMs,
+            ensurePython: () => "python3",
+            runPython: mockRunPython,
+          })
+        ).rejects.toThrow("Simulated R2 503");
+
+        // At most 8 initial workers should have started before aborting the loop.
+        expect(started).toBeLessThanOrEqual(9);
+        expect(existsSync(join(cacheDir, "mirror_manifest.json"))).toBe(false);
+      } finally {
+        logSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
+    });
   });
 });

@@ -26,6 +26,7 @@ def _():
         sys.path.insert(0, _here)
 
     import dashboard_queries as dq
+    import source_picker as sp
     import telemetry_duckdb
 
     def utc_df(rows: list[dict[str, object]], *ts_cols: str) -> pd.DataFrame:
@@ -307,6 +308,7 @@ def _():
         mo,
         os,
         pd,
+        sp,
         telemetry_duckdb,
         time,
         time_x,
@@ -322,26 +324,45 @@ def _(Path, dq, mo, os, telemetry_duckdb):
     parquet_dir = Path(
         os.environ.get("TELEMETRY_PARQUET_DIR", ".cache/telemetry/parquet")
     )
+    prefs_path = Path(
+        os.environ.get(
+            "TELEMETRY_SOURCE_PREFS_PATH",
+            str(parquet_dir.parent / "source_prefs.json"),
+        )
+    )
     con = telemetry_duckdb.connect_with_views(parquet_dir)
     filter_options = dq.list_filter_options(con)
+    initial_archived = dq.load_source_prefs(prefs_path)
     mo.md(f"# Morcus Net Telemetry\nLocal Parquet cache: `{parquet_dir}`")
-    return con, filter_options, parquet_dir
+    return con, filter_options, initial_archived, parquet_dir, prefs_path
 
 
 @app.cell
-def _(datetime, dq, filter_options, mo, os, time, timezone):
+def _(datetime, dq, filter_options, initial_archived, mo, os, sp, time, timezone):
     now_ms = int(os.environ.get("TELEMETRY_NOW_MS", str(int(time.time() * 1000))))
-    sources = filter_options["sources"] or [filter_options["default_source"]]
+    all_sources = filter_options["sources"] or [filter_options["default_source"]]
     routes = filter_options["routes"]
 
-    source_dropdown = mo.ui.dropdown(
-        options=sources,
-        value=(
-            filter_options["default_source"]
-            if filter_options["default_source"] in sources
-            else sources[0]
-        ),
-        label="Source",
+    _active_sources = [s for s in all_sources if s not in initial_archived]
+    _default_source = (
+        "prod"
+        if "prod" in _active_sources
+        else (
+            _active_sources[0]
+            if _active_sources
+            else (
+                "prod"
+                if "prod" in all_sources
+                else all_sources[0]
+            )
+        )
+    )
+    source_picker = mo.ui.anywidget(
+        sp.SourcePickerWidget(
+            sources=list(all_sources),
+            selected=_default_source,
+            archived=sorted(initial_archived),
+        )
     )
     preset_options = {label: key for key, (label, _) in dq.TIME_PRESETS.items()}
     default_preset = os.environ.get("TELEMETRY_DEFAULT_PRESET", "Last 7d")
@@ -376,14 +397,29 @@ def _(datetime, dq, filter_options, mo, os, time, timezone):
     custom_start_date = mo.ui.date(value=default_start_date, label="From (UTC)")
     custom_end_date = mo.ui.date(value=default_end_date, label="To (UTC)")
     return (
+        all_sources,
         custom_end_date,
         custom_start_date,
         min_count_input,
         now_ms,
         preset_dropdown,
         routes_multiselect,
-        source_dropdown,
+        source_picker,
     )
+
+
+@app.cell
+def _(all_sources, dq, prefs_path, source_picker):
+    _picker_val = source_picker.value or {}
+    _raw_archived = _picker_val.get("archived") or []
+    archived_set = {str(s) for s in _raw_archived if isinstance(s, str) and s}
+    _saved_archived = dq.load_source_prefs(prefs_path)
+    _unknown_archived = _saved_archived - set(all_sources)
+    _full_archived = _unknown_archived | archived_set
+    if _full_archived != _saved_archived:
+        dq.save_source_prefs(prefs_path, _full_archived)
+    selected_source_from_picker = str(_picker_val.get("selected") or "prod")
+    return archived_set, selected_source_from_picker
 
 
 @app.cell
@@ -440,12 +476,12 @@ def _(
     pd,
     preset_dropdown,
     routes_multiselect,
-    source_dropdown,
+    selected_source_from_picker,
     time_x,
     timezone,
     utc_df,
 ):
-    selected_source = source_dropdown.value or "prod"
+    selected_source = selected_source_from_picker
     selected_preset = preset_dropdown.value or "7d"
     requested_bucket = bucket_dropdown.value or "auto"
     selected_routes = list(routes_multiselect.value or [])
@@ -1020,6 +1056,7 @@ def _(
 def _(
     add_markers,
     alt,
+    archived_set,
     bar_chart,
     bucket,
     con,
@@ -1060,6 +1097,29 @@ def _(
         dot = _badge_dots[status]
         return f"<span class='tel-badge tel-badge-{status}'>{dot} {html_escape(text)}</span>"
 
+    def _render_status_table(rows_list: list[dict[str, object]]):
+        tr_html = "".join(
+            "<tr>"
+            f"<td style='font-weight:600;'>{html_escape(str(r['source']))}</td>"
+            f"<td>{_badge(str(r['last_received_status']), str(r['last_received_text']))}</td>"
+            f"<td>{_badge(str(r['upload_delay_status']), str(r['upload_delay_text']))}</td>"
+            f"<td>{_badge(str(r['data_lost_status']), str(r['lost_rows']))}</td>"
+            f"<td>{_badge('neutral', str(r['upload_retries']))} <span class='tel-muted'>(retries are normal)</span></td>"
+            "</tr>"
+            for r in rows_list
+        )
+        return mo.md(
+            f"{_badge_css}<table class='tel-table'>"
+            "<thead><tr>"
+            "<th>Source</th>"
+            "<th>Last data received</th>"
+            "<th>Upload delay</th>"
+            "<th>Data lost in window</th>"
+            "<th>Upload retries in window</th>"
+            "</tr></thead>"
+            f"<tbody>{tr_html}</tbody></table>"
+        )
+
     upload_delay_chart = None
     if range_error:
         health_tab = mo.callout(mo.md(range_error), kind="warn")
@@ -1070,32 +1130,36 @@ def _(
                 mo.md("No telemetry sources found in local cache."), kind="neutral"
             )
         else:
-            tr_html = "".join(
-                "<tr>"
-                f"<td style='font-weight:600;'>{html_escape(r['source'])}</td>"
-                f"<td>{_badge(r['last_received_status'], r['last_received_text'])}</td>"
-                f"<td>{_badge(r['upload_delay_status'], r['upload_delay_text'])}</td>"
-                f"<td>{_badge(r['data_lost_status'], str(r['lost_rows']))}</td>"
-                f"<td>{_badge('neutral', str(r['upload_retries']))} <span class='tel-muted'>(retries are normal)</span></td>"
-                "</tr>"
-                for r in status_rows
+            active_status_rows, archived_status_rows = dq.partition_status_rows(
+                status_rows, archived_set
             )
-            status_table = mo.md(
-                f"{_badge_css}<table class='tel-table'>"
-                "<thead><tr>"
-                "<th>Source</th>"
-                "<th>Last data received</th>"
-                "<th>Upload delay</th>"
-                "<th>Data lost in window</th>"
-                "<th>Upload retries in window</th>"
-                "</tr></thead>"
-                f"<tbody>{tr_html}</tbody></table>"
+            status_parts = []
+            if active_status_rows:
+                status_parts.append(_render_status_table(active_status_rows))
+            else:
+                status_parts.append(
+                    mo.callout(
+                        mo.md("All telemetry sources are currently archived."),
+                        kind="neutral",
+                    )
+                )
+            status_parts.append(
+                mo.md(
+                    "_Each server buffers telemetry on disk and uploads it to R2 hourly. "
+                    "Upload delay is how long the oldest not-yet-uploaded data has been waiting._"
+                )
             )
-            status_explainer = mo.md(
-                "_Each server buffers telemetry on disk and uploads it to R2 hourly. "
-                "Upload delay is how long the oldest not-yet-uploaded data has been waiting._"
-            )
-            status_block = mo.vstack([status_table, status_explainer])
+            if archived_status_rows:
+                status_parts.append(
+                    mo.accordion(
+                        {
+                            f"Archived sources ({len(archived_status_rows)})": _render_status_table(
+                                archived_status_rows
+                            )
+                        }
+                    )
+                )
+            status_block = mo.vstack(status_parts)
 
         pipe = dq.query_pipeline(con, selected_source, start_ms, end_ms, bucket)
         series = pipe["series"]
@@ -1265,34 +1329,33 @@ def _(
     preset_dropdown,
     range_error,
     routes_multiselect,
-    source_dropdown,
+    source_picker,
 ):
-    custom_controls = (
-        mo.hstack(
-            [custom_start_date, custom_end_date],
-            justify="start",
-        )
-        if (preset_dropdown.value or "7d") == "custom"
-        else mo.md("")
-    )
     items = [
         mo.hstack(
             [
-                source_dropdown,
+                source_picker,
                 preset_dropdown,
                 bucket_dropdown,
                 routes_multiselect,
                 min_count_input,
             ],
             justify="start",
+            align="center",
             wrap=True,
         ),
         mo.md(f"Active bucket: `{bucket}` (UTC-aligned)"),
-        custom_controls,
     ]
+    if (preset_dropdown.value or "7d") == "custom":
+        items.append(
+            mo.hstack(
+                [custom_start_date, custom_end_date],
+                justify="start",
+            )
+        )
     if range_error:
         items.append(mo.callout(mo.md(range_error), kind="warn"))
-    mo.vstack(items)
+    mo.vstack(items, gap=0.25)
     return ()
 
 

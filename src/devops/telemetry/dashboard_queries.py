@@ -6,8 +6,11 @@ against ``views.sql`` with only ``duckdb`` installed.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -240,9 +243,81 @@ def _utc_date_bounds(start_ms: int, end_ms: int) -> tuple[str, str]:
     return start_dt, end_dt
 
 
-def sort_sources(sources: list[str]) -> list[str]:
+def sort_sources(sources: Sequence[str]) -> list[str]:
     """Orders non-`dev-` sources ahead of `dev-` sources, alphabetically within each group."""
     return sorted(sources, key=lambda s: (s.startswith("dev-"), s))
+
+
+def load_source_prefs(path: Path) -> set[str]:
+    """Loads archived source names from a local JSON prefs file.
+
+    Returns an empty set if the file is missing or malformed.
+    """
+    try:
+        raw = path.read_text(encoding="utf-8")
+        data = json.loads(raw)
+    except (OSError, ValueError):
+        return set()
+    if not isinstance(data, dict):
+        return set()
+    archived = data.get("archived")
+    if not isinstance(archived, list):
+        return set()
+    return {s for s in archived if isinstance(s, str) and s}
+
+
+def save_source_prefs(path: Path, archived: Collection[str]) -> None:
+    """Atomically writes archived source names to a local JSON prefs file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"archived": sorted({s for s in archived if s})}
+    tmp_path = path.with_name(f"{path.name}.tmp-{os.getpid()}")
+    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp_path, path)
+
+
+def build_source_dropdown_options(
+    sources: Sequence[str],
+    archived: Collection[str],
+    include_archived: bool = False,
+) -> tuple[dict[str, str], str]:
+    """Builds `(label -> source)` dropdown options and the default label.
+
+    Active sources come first in `sort_sources` order. Archived sources are
+    appended with a `(archived)` suffix when `include_archived` is True or
+    when all known sources are archived.
+    """
+    ordered = sort_sources(sources)
+    if not ordered:
+        return {"prod": "prod"}, "prod"
+    archived_set = set(archived)
+    active = [s for s in ordered if s not in archived_set]
+    archived_list = [s for s in ordered if s in archived_set]
+
+    options: dict[str, str] = {s: s for s in active}
+    if include_archived or not active:
+        for s in archived_list:
+            options[f"{s} (archived)"] = s
+
+    if "prod" in options:
+        default_label = "prod"
+    else:
+        default_label = next(iter(options))
+    return options, default_label
+
+
+def partition_status_rows(
+    rows: Sequence[dict[str, Any]],
+    archived: Collection[str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Splits pipeline status rows into `(active_rows, archived_rows)` in `sort_sources` order."""
+    archived_set = set(archived)
+    ordered = sorted(
+        rows,
+        key=lambda r: (str(r["source"]).startswith("dev-"), str(r["source"])),
+    )
+    active = [r for r in ordered if str(r["source"]) not in archived_set]
+    archived_rows = [r for r in ordered if str(r["source"]) in archived_set]
+    return active, archived_rows
 
 
 def list_filter_options(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:

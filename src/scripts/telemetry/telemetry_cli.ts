@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   mkdir,
@@ -10,7 +11,7 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { S3Client, sanitizeUriCredentials } from "@/common/s3";
 import { loadTelemetryUriVar } from "@/scripts/telemetry/env";
 import {
@@ -91,6 +92,47 @@ async function readJsonOrNull(path: string): Promise<unknown> {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function resolveSourcePrefsPath(defaultPath: string): string {
+  const override = process.env.TELEMETRY_SOURCE_PREFS_PATH?.trim();
+  return override && override.length > 0 ? override : defaultPath;
+}
+
+function parseSourcePrefs(value: unknown): Set<string> | null {
+  if (value === null) {
+    return new Set();
+  }
+  if (!isRecord(value) || !Array.isArray(value.archived)) {
+    return null;
+  }
+  return new Set(
+    value.archived.filter(
+      (s): s is string => typeof s === "string" && s.length > 0
+    )
+  );
+}
+
+async function loadArchivedSources(prefsPath: string): Promise<Set<string>> {
+  const resolvedPath = resolveSourcePrefsPath(prefsPath);
+  try {
+    const parsed = await readJsonOrNull(resolvedPath);
+    const result = parseSourcePrefs(parsed);
+    if (result === null) {
+      console.warn(
+        `[telemetry] Ignoring malformed source prefs at ${resolvedPath}: expected { "archived": string[] }.`
+      );
+      return new Set();
+    }
+    return result;
+  } catch (err) {
+    console.warn(
+      `[telemetry] Could not read source prefs at ${resolvedPath}: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
+    return new Set();
+  }
 }
 
 function parseMirrorManifest(value: unknown): MirrorManifest | null {
@@ -280,15 +322,28 @@ async function runWithConcurrency<T>(
 ): Promise<void> {
   if (items.length === 0) return;
   let nextIndex = 0;
+  let hasError = false;
+  let firstError: unknown;
   const workerCount = Math.min(Math.max(1, concurrency), items.length);
-  await Promise.all(
+  await Promise.allSettled(
     Array.from({ length: workerCount }, async () => {
-      while (nextIndex < items.length) {
+      while (!hasError && nextIndex < items.length) {
         const current = items[nextIndex++];
-        await worker(current);
+        try {
+          await worker(current);
+        } catch (err) {
+          if (!hasError) {
+            hasError = true;
+            firstError = err;
+          }
+          break;
+        }
       }
     })
   );
+  if (hasError) {
+    throw firstError;
+  }
 }
 
 /**
@@ -343,6 +398,10 @@ export async function syncTelemetry(
   );
 
   const missingKeys = new Set<string>();
+  const resolvedRawDir = resolve(paths.rawDir);
+  const rawDirPrefix = resolvedRawDir.endsWith(sep)
+    ? resolvedRawDir
+    : `${resolvedRawDir}${sep}`;
   const totalDownloads = mirrorDiff.toDownload.length;
   let completedDownloads = 0;
   let lastProgressMs = nowFn();
@@ -350,16 +409,29 @@ export async function syncTelemetry(
     mirrorDiff.toDownload,
     SYNC_DOWNLOAD_CONCURRENCY,
     async (obj) => {
+      const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
+      if (!resolve(localPath).startsWith(rawDirPrefix)) {
+        throw new Error(
+          `Refusing to write telemetry key outside raw cache: ${obj.key}`
+        );
+      }
       const body = await s3.getObject(obj.key);
       if (body === null) {
         missingKeys.add(obj.key);
         delete mirrorDiff.nextManifest.objects[obj.key];
       } else {
-        const localPath = join(paths.rawDir, rawRelPathForKey(obj.key));
         await mkdir(dirname(localPath), { recursive: true });
-        const tmpPath = `${localPath}.tmp-${process.pid}`;
-        await writeFile(tmpPath, body);
-        await rename(tmpPath, localPath);
+        const tmpPath = join(
+          dirname(localPath),
+          `.${basename(localPath)}.tmp-${process.pid}-${randomUUID()}`
+        );
+        try {
+          await writeFile(tmpPath, body);
+          await rename(tmpPath, localPath);
+        } catch (err) {
+          await unlink(tmpPath).catch(() => {});
+          throw err;
+        }
       }
       completedDownloads++;
       const tickMs = nowFn();
@@ -484,8 +556,12 @@ export async function syncTelemetry(
     }
   }
 
+  const archivedSources = await loadArchivedSources(paths.sourcePrefsPath);
   const bySource = new Map(summaries.map((s) => [s.source, s]));
   for (const source of [...sourcesSeen].sort()) {
+    if (archivedSources.has(source) && options.source !== source) {
+      continue;
+    }
     const summary = bySource.get(source);
     const staleness = checkSourceStaleness(
       source,
@@ -544,27 +620,42 @@ export async function listTelemetrySources(
     return { sources: [], staleWarnings: [] };
   }
 
-  const staleWarnings: string[] = [];
-  for (const s of sources) {
-    const staleness = checkSourceStaleness(s.source, s.newestHealthMs, nowMs);
+  const archivedSources = await loadArchivedSources(paths.sourcePrefsPath);
+  const activeSources = sources.filter((s) => !archivedSources.has(s.source));
+  const archivedList = sources.filter((s) => archivedSources.has(s.source));
+
+  const formatSourceLine = (s: SourceHealthSummary, ageMs: number | null) => {
     const lastSeen =
       s.newestHealthMs !== null
         ? new Date(s.newestHealthMs).toISOString()
         : "never";
     const ageStr =
-      staleness.ageMs !== null
-        ? `${(staleness.ageMs / (60 * 60 * 1000)).toFixed(1)}h ago`
-        : "n/a";
-    console.log(
-      `${s.source.padEnd(16)} ServerHealth=${String(s.healthRows).padEnd(
-        8
-      )} ApiCalls=${String(s.apiRows).padEnd(
+      ageMs !== null ? `${(ageMs / (60 * 60 * 1000)).toFixed(1)}h ago` : "n/a";
+    return (
+      `${s.source.padEnd(16)} ServerHealth=${String(s.healthRows).padEnd(8)} ` +
+      `ApiCalls=${String(s.apiRows).padEnd(
         10
       )} lastHealth=${lastSeen} (${ageStr})`
     );
+  };
+
+  const staleWarnings: string[] = [];
+  for (const s of activeSources) {
+    const staleness = checkSourceStaleness(s.source, s.newestHealthMs, nowMs);
+    console.log(formatSourceLine(s, staleness.ageMs));
     if (staleness.stale && staleness.message) {
       console.warn(`[telemetry sources] ${staleness.message}`);
       staleWarnings.push(staleness.message);
+    }
+  }
+  if (archivedList.length > 0) {
+    console.log("\n[archived]");
+    for (const s of archivedList) {
+      const ageMs =
+        s.newestHealthMs !== null
+          ? Math.max(0, nowMs - s.newestHealthMs)
+          : null;
+      console.log(formatSourceLine(s, ageMs));
     }
   }
   return { sources, staleWarnings };

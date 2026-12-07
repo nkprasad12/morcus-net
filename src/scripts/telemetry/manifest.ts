@@ -67,6 +67,7 @@ export function cachePaths(cacheDir: string = DEFAULT_TELEMETRY_CACHE_DIR) {
     parquetDir: join(cacheDir, "parquet"),
     manifestsDir: join(cacheDir, "manifests"),
     mirrorManifestPath: join(cacheDir, "mirror_manifest.json"),
+    sourcePrefsPath: join(cacheDir, "source_prefs.json"),
     venvDir: join(cacheDir, "venv"),
   };
 }
