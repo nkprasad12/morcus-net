@@ -120,6 +120,7 @@ def _():
         faded_expr: str | None = None,
         extra_tooltips: list[alt.Tooltip] | None = None,
         fixed_color: str = "#2563eb",
+        y_domain: tuple[float, float] | None = None,
     ):
         df = add_time_label(df, "bucket_ts", bucket)
         tooltips: list[alt.Tooltip] = [alt.Tooltip("_time_label:N", title="Bucket")]
@@ -149,6 +150,15 @@ def _():
         )
         point_fade_filter = faded_expr or vega_truthy("datum.in_progress")
         w_ticks = week_tick_values(df) if bucket == "week" else None
+        y_enc = (
+            alt.Y(
+                f"{y_field}:Q",
+                title=y_title,
+                scale=alt.Scale(domain=list(y_domain)),
+            )
+            if y_domain is not None
+            else alt.Y(f"{y_field}:Q", title=y_title)
+        )
 
         complete_df = df.loc[~df["in_progress"]] if "in_progress" in df.columns else df
         has_partial = "in_progress" in df.columns and bool(df["in_progress"].any())
@@ -161,7 +171,7 @@ def _():
                 .mark_line()
                 .encode(
                     x=time_x("bucket_ts", bucket, tick_values=w_ticks),
-                    y=alt.Y(f"{y_field}:Q", title=y_title),
+                    y=y_enc,
                     color=color_enc,
                 )
             )
@@ -199,7 +209,7 @@ def _():
                     .mark_line(strokeDash=[5, 4], opacity=0.55)
                     .encode(
                         x=time_x("bucket_ts", bucket, tick_values=w_ticks),
-                        y=alt.Y(f"{y_field}:Q", title=y_title),
+                        y=y_enc,
                         color=color_enc_no_legend if legend_assigned else color_enc,
                     )
                 )
@@ -213,7 +223,7 @@ def _():
             .mark_point(filled=True, size=48)
             .encode(
                 x=pt_x,
-                y=alt.Y(f"{y_field}:Q", title=y_title),
+                y=y_enc,
                 color=color_enc_no_legend if legend_assigned else color_enc,
                 tooltip=tooltips,
             )
@@ -223,7 +233,7 @@ def _():
             .mark_point(filled=True, size=48, opacity=0.28)
             .encode(
                 x=pt_x,
-                y=alt.Y(f"{y_field}:Q", title=y_title),
+                y=y_enc,
                 color=color_enc_no_legend,
                 tooltip=tooltips,
             )
@@ -295,6 +305,20 @@ def _():
             title=title, height=height, width="container"
         )
 
+    def layout_source_panels(panels: list[tuple[str, object]]):
+        """Renders a single source directly, or 2+ sources in a 2-up side-by-side grid."""
+        if len(panels) == 1:
+            return panels[0][1]
+        cards = [
+            mo.vstack([mo.md(f"### `{src}`"), content], gap=0.25)
+            for src, content in panels
+        ]
+        rows = [
+            mo.hstack(cards[i : i + 2], widths="equal", gap=1)
+            for i in range(0, len(cards), 2)
+        ]
+        return mo.vstack(rows, gap=1)
+
     return (
         Path,
         add_time_label,
@@ -304,6 +328,7 @@ def _():
         dq,
         html_escape,
         is_dark,
+        layout_source_panels,
         line_with_partial,
         mo,
         os,
@@ -360,7 +385,7 @@ def _(datetime, dq, filter_options, initial_archived, mo, os, sp, time, timezone
     source_picker = mo.ui.anywidget(
         sp.SourcePickerWidget(
             sources=list(all_sources),
-            selected=_default_source,
+            selected=[_default_source],
             archived=sorted(initial_archived),
         )
     )
@@ -418,8 +443,11 @@ def _(all_sources, dq, prefs_path, source_picker):
     _full_archived = _unknown_archived | archived_set
     if _full_archived != _saved_archived:
         dq.save_source_prefs(prefs_path, _full_archived)
-    selected_source_from_picker = str(_picker_val.get("selected") or "prod")
-    return archived_set, selected_source_from_picker
+    _raw_selected = _picker_val.get("selected") or []
+    selected_sources_from_picker = [
+        str(s) for s in _raw_selected if isinstance(s, str) and s
+    ] or [all_sources[0] if all_sources else "prod"]
+    return archived_set, selected_sources_from_picker
 
 
 @app.cell
@@ -476,12 +504,13 @@ def _(
     pd,
     preset_dropdown,
     routes_multiselect,
-    selected_source_from_picker,
+    selected_sources_from_picker,
     time_x,
     timezone,
     utc_df,
 ):
-    selected_source = selected_source_from_picker
+    selected_sources = selected_sources_from_picker
+    selected_source = selected_sources[0]
     selected_preset = preset_dropdown.value or "7d"
     requested_bucket = bucket_dropdown.value or "auto"
     selected_routes = list(routes_multiselect.value or [])
@@ -521,31 +550,39 @@ def _(
             requested_bucket=requested_bucket,
         )
 
-    releases_df = (
-        pd.DataFrame()
-        if range_error
-        else utc_df(
-            dq.query_release_markers(con, selected_source, start_ms, end_ms), "ts"
+    releases_by_source = {
+        src: (
+            pd.DataFrame()
+            if range_error
+            else utc_df(dq.query_release_markers(con, src, start_ms, end_ms), "ts")
         )
-    )
-    restarts_df = (
-        pd.DataFrame()
-        if range_error
-        else utc_df(
-            dq.query_restart_markers(con, selected_source, start_ms, end_ms), "ts"
+        for src in selected_sources
+    }
+    restarts_by_source = {
+        src: (
+            pd.DataFrame()
+            if range_error
+            else utc_df(dq.query_restart_markers(con, src, start_ms, end_ms), "ts")
         )
-    )
+        for src in selected_sources
+    }
+    releases_df = releases_by_source[selected_source]
+    restarts_df = restarts_by_source[selected_source]
 
     def add_markers(
         base_chart,
         include_restarts: bool = False,
         tick_values: list[int] | None = None,
+        source: str | None = None,
     ):
+        src = source or selected_source
+        rel_df = releases_by_source.get(src, pd.DataFrame())
+        rst_df = restarts_by_source.get(src, pd.DataFrame())
         w_ticks = tick_values if bucket == "week" else None
         layers = [base_chart]
-        if not releases_df.empty:
+        if not rel_df.empty:
             rel_layer = (
-                alt.Chart(add_time_label(releases_df, "ts", "hour"))
+                alt.Chart(add_time_label(rel_df, "ts", "hour"))
                 .mark_rule(color="#d97706", strokeDash=[5, 4], strokeWidth=1.5)
                 .encode(
                     x=time_x("ts", bucket, tick_values=w_ticks),
@@ -557,9 +594,9 @@ def _(
                 )
             )
             layers.append(rel_layer)
-        if include_restarts and not restarts_df.empty:
+        if include_restarts and not rst_df.empty:
             rst_layer = (
-                alt.Chart(add_time_label(restarts_df, "ts", "hour"))
+                alt.Chart(add_time_label(rst_df, "ts", "hour"))
                 .mark_rule(color="#dc2626", strokeDash=[2, 3], strokeWidth=1.5)
                 .encode(
                     x=time_x("ts", bucket, tick_values=w_ticks),
@@ -579,10 +616,13 @@ def _(
         end_ms,
         low_count_threshold,
         range_error,
+        releases_by_source,
         releases_df,
+        restarts_by_source,
         restarts_df,
         selected_routes,
         selected_source,
+        selected_sources,
         start_ms,
     )
 
@@ -595,67 +635,101 @@ def _(
     con,
     dq,
     end_ms,
+    layout_source_panels,
     line_with_partial,
     mo,
     range_error,
-    releases_df,
-    restarts_df,
-    selected_source,
+    releases_by_source,
+    restarts_by_source,
+    selected_sources,
     start_ms,
     utc_df,
     week_tick_values,
 ):
-    res_rows = (
-        []
-        if range_error
-        else dq.query_resources(con, selected_source, start_ms, end_ms, bucket)
-    )
     resources_chart = None
     if range_error:
         resources_tab = mo.callout(mo.md(range_error), kind="warn")
-    elif not res_rows:
-        resources_tab = mo.callout(
-            mo.md("No `ServerHealth` memory rows in the selected window."),
-            kind="neutral",
-        )
     else:
-        res_df = utc_df(res_rows, "bucket_ts", "bucket_end_ts")
-        res_long = res_df.melt(
-            id_vars=["bucket_ts", "in_progress", "bucket_status", "sample_count"],
-            value_vars=[
-                "rss_mib",
-                "heap_used_mib",
-                "heap_total_mib",
-                "external_mib",
-                "array_buffers_mib",
-            ],
-            var_name="metric",
-            value_name="mib",
-        )
-        res_chart = line_with_partial(
-            res_long,
-            y_field="mib",
-            y_title="Memory (MiB)",
-            title="Process Memory (MiB) — dashed tail = in progress, orange = release, red = restart",
-            bucket=bucket,
-            color_field="metric",
-            color_title="Metric",
-            height=360,
-            extra_tooltips=[alt.Tooltip("sample_count:Q", title="Samples")],
-        )
-        resources_chart = add_markers(
-            res_chart,
-            include_restarts=True,
-            tick_values=week_tick_values(res_df) if bucket == "week" else None,
-        )
-        resources_tab = mo.vstack(
-            [
-                mo.ui.altair_chart(resources_chart),
-                mo.md(
-                    f"Markers in window: **{len(releases_df)}** release(s), **{len(restarts_df)}** restart(s)."
-                ),
-            ]
-        )
+        mem_cols = [
+            "rss_mib",
+            "heap_used_mib",
+            "heap_total_mib",
+            "external_mib",
+            "array_buffers_mib",
+        ]
+        rows_by_src = {
+            src: dq.query_resources(con, src, start_ms, end_ms, bucket)
+            for src in selected_sources
+        }
+        shared_y_domain: tuple[float, float] | None = None
+        if len(selected_sources) > 1:
+            max_mib = 0.0
+            for _rlist in rows_by_src.values():
+                for _row in _rlist:
+                    for _col in mem_cols:
+                        _val = _row.get(_col)
+                        if _val is not None and float(_val) > max_mib:
+                            max_mib = float(_val)
+            if max_mib > 0:
+                shared_y_domain = (0.0, round(max_mib * 1.05, 1))
+
+        res_panels: list[tuple[str, object]] = []
+        for _src in selected_sources:
+            res_rows = rows_by_src[_src]
+            if not res_rows:
+                res_panels.append(
+                    (
+                        _src,
+                        mo.callout(
+                            mo.md("No `ServerHealth` memory rows in the selected window."),
+                            kind="neutral",
+                        ),
+                    )
+                )
+                continue
+            res_df = utc_df(res_rows, "bucket_ts", "bucket_end_ts")
+            res_long = res_df.melt(
+                id_vars=["bucket_ts", "in_progress", "bucket_status", "sample_count"],
+                value_vars=mem_cols,
+                var_name="metric",
+                value_name="mib",
+            )
+            res_chart = line_with_partial(
+                res_long,
+                y_field="mib",
+                y_title="Memory (MiB)",
+                title="Process Memory (MiB) — dashed tail = in progress, orange = release, red = restart",
+                bucket=bucket,
+                color_field="metric",
+                color_title="Metric",
+                height=360 if len(selected_sources) == 1 else 320,
+                extra_tooltips=[alt.Tooltip("sample_count:Q", title="Samples")],
+                y_domain=shared_y_domain,
+            )
+            layered_res = add_markers(
+                res_chart,
+                include_restarts=True,
+                tick_values=week_tick_values(res_df) if bucket == "week" else None,
+                source=_src,
+            )
+            if resources_chart is None:
+                resources_chart = layered_res
+            n_rel = len(releases_by_source.get(_src, []))
+            n_rst = len(restarts_by_source.get(_src, []))
+            res_panels.append(
+                (
+                    _src,
+                    mo.vstack(
+                        [
+                            mo.ui.altair_chart(layered_res),
+                            mo.md(
+                                f"Markers in window: **{n_rel}** release(s), **{n_rst}** restart(s)."
+                            ),
+                        ]
+                    ),
+                )
+            )
+        resources_tab = layout_source_panels(res_panels)
     return resources_chart, resources_tab
 
 
@@ -667,100 +741,157 @@ def _(
     con,
     dq,
     end_ms,
+    layout_source_panels,
     line_with_partial,
     low_count_threshold,
     mo,
     range_error,
     selected_routes,
-    selected_source,
+    selected_sources,
     start_ms,
     utc_df,
     vega_truthy,
     week_tick_values,
 ):
-    lat_rows = (
-        []
-        if range_error
-        else dq.query_latency(
-            con,
-            selected_source,
-            start_ms,
-            end_ms,
-            bucket,
-            routes=selected_routes or None,
-            min_count=low_count_threshold,
-        )
-    )
     latency_sample_chart = None
     if range_error:
         latency_tab = mo.callout(mo.md(range_error), kind="warn")
-    elif not lat_rows:
-        latency_tab = mo.callout(
-            mo.md("No `ApiCalls` latency rows matching the current filters."),
-            kind="neutral",
-        )
     else:
-        lat_df = utc_df(lat_rows, "bucket_ts", "bucket_end_ts").rename(
-            columns={"p50_ms": "p50", "p90_ms": "p90", "p99_ms": "p99"}
+        lat_rows_by_src = {
+            src: dq.query_latency(
+                con,
+                src,
+                start_ms,
+                end_ms,
+                bucket,
+                routes=selected_routes or None,
+                min_count=low_count_threshold,
+            )
+            for src in selected_sources
+        }
+        all_lat_routes = sorted(
+            {
+                str(r["name"])
+                for rlist in lat_rows_by_src.values()
+                for r in rlist
+                if r.get("name") is not None
+            }
         )
-        lat_df["sample_size"] = lat_df["request_count"].map(
-            lambda n: f"n = {int(n)} requests"
-        )
-        lat_long = lat_df.melt(
-            id_vars=[
-                "bucket_ts",
-                "in_progress",
-                "bucket_status",
-                "name",
-                "sample_size",
-                "low_count",
-            ],
-            value_vars=["p50", "p90", "p99"],
-            var_name="percentile",
-            value_name="latency_ms",
-        )
+        route_y_domains: dict[str, tuple[float, float]] = {}
+        if len(selected_sources) > 1:
+            for route_name in all_lat_routes:
+                max_ms = 0.0
+                for _rlist in lat_rows_by_src.values():
+                    for _r in _rlist:
+                        if str(_r.get("name")) != route_name:
+                            continue
+                        for _col in ("p50_ms", "p90_ms", "p99_ms"):
+                            _val = _r.get(_col)
+                            if _val is not None and float(_val) > max_ms:
+                                max_ms = float(_val)
+                if max_ms > 0:
+                    route_y_domains[route_name] = (0.0, round(max_ms * 1.05, 1))
+
         lat_fade = (
             f"({vega_truthy('datum.low_count')} || {vega_truthy('datum.in_progress')})"
         )
-        route_cards = []
-        for route_name in sorted(lat_df["name"].unique()):
-            sub_df = lat_long[lat_long["name"] == route_name]
-            route_lat_chart = line_with_partial(
-                sub_df,
-                y_field="latency_ms",
-                y_title="Latency (ms)",
-                title=f"{route_name} (p50 / p90 / p99)",
-                bucket=bucket,
-                color_field="percentile",
-                color_title="Percentile",
-                height=200,
-                faded_expr=lat_fade,
-                extra_tooltips=[
-                    alt.Tooltip("sample_size:N", title="Sample size"),
-                    alt.Tooltip("low_count:N", title="Low count"),
+        lat_panels: list[tuple[str, object]] = []
+        for _src in selected_sources:
+            lat_rows = lat_rows_by_src[_src]
+            if not lat_rows:
+                lat_panels.append(
+                    (
+                        _src,
+                        mo.callout(
+                            mo.md("No `ApiCalls` latency rows matching the current filters."),
+                            kind="neutral",
+                        ),
+                    )
+                )
+                continue
+            lat_df = utc_df(lat_rows, "bucket_ts", "bucket_end_ts").rename(
+                columns={"p50_ms": "p50", "p90_ms": "p90", "p99_ms": "p99"}
+            )
+            lat_df["sample_size"] = lat_df["request_count"].map(
+                lambda n: f"n = {int(n)} requests"
+            )
+            lat_long = lat_df.melt(
+                id_vars=[
+                    "bucket_ts",
+                    "in_progress",
+                    "bucket_status",
+                    "name",
+                    "sample_size",
+                    "low_count",
                 ],
+                value_vars=["p50", "p90", "p99"],
+                var_name="percentile",
+                value_name="latency_ms",
             )
-            layered_lat = add_markers(
-                route_lat_chart,
-                tick_values=week_tick_values(sub_df) if bucket == "week" else None,
+            src_routes = (
+                all_lat_routes
+                if len(selected_sources) > 1
+                else sorted(lat_df["name"].unique())
             )
-            if latency_sample_chart is None:
-                latency_sample_chart = layered_lat
-            route_cards.append(mo.ui.altair_chart(layered_lat))
+            route_cards = []
+            for route_name in src_routes:
+                sub_df = lat_long[lat_long["name"] == route_name]
+                if sub_df.empty:
+                    route_cards.append(
+                        mo.callout(
+                            mo.md(f"No `{route_name}` latency rows in window."),
+                            kind="neutral",
+                        )
+                    )
+                    continue
+                route_lat_chart = line_with_partial(
+                    sub_df,
+                    y_field="latency_ms",
+                    y_title="Latency (ms)",
+                    title=f"{route_name} (p50 / p90 / p99)",
+                    bucket=bucket,
+                    color_field="percentile",
+                    color_title="Percentile",
+                    height=200,
+                    faded_expr=lat_fade,
+                    extra_tooltips=[
+                        alt.Tooltip("sample_size:N", title="Sample size"),
+                        alt.Tooltip("low_count:N", title="Low count"),
+                    ],
+                    y_domain=route_y_domains.get(route_name),
+                )
+                layered_lat = add_markers(
+                    route_lat_chart,
+                    tick_values=week_tick_values(sub_df) if bucket == "week" else None,
+                    source=_src,
+                )
+                if latency_sample_chart is None:
+                    latency_sample_chart = layered_lat
+                route_cards.append(mo.ui.altair_chart(layered_lat))
 
-        grid_rows = [
-            mo.hstack(route_cards[i : i + 2], widths="equal", gap=1)
-            for i in range(0, len(route_cards), 2)
-        ]
+            if len(selected_sources) == 1:
+                grid_rows = [
+                    mo.hstack(route_cards[i : i + 2], widths="equal", gap=1)
+                    for i in range(0, len(route_cards), 2)
+                ]
+                lat_panels.append((_src, mo.vstack(grid_rows)))
+            else:
+                lat_panels.append((_src, mo.vstack(route_cards)))
 
-        latency_tab = mo.vstack(
-            [
-                mo.md(
-                    f"Latency excludes aborted requests. Points with `< {low_count_threshold}` requests or in-progress buckets are faded; hover a point to see its request count."
-                ),
-                *grid_rows,
-            ]
-        )
+        if not any(lat_rows_by_src.values()):
+            latency_tab = mo.callout(
+                mo.md("No `ApiCalls` latency rows matching the current filters."),
+                kind="neutral",
+            )
+        else:
+            latency_tab = mo.vstack(
+                [
+                    mo.md(
+                        f"Latency excludes aborted requests. Points with `< {low_count_threshold}` requests or in-progress buckets are faded; hover a point to see its request count."
+                    ),
+                    layout_source_panels(lat_panels),
+                ]
+            )
     return latency_sample_chart, latency_tab
 
 
@@ -774,142 +905,32 @@ def _(
     dq,
     end_ms,
     is_dark,
+    layout_source_panels,
     low_count_threshold,
     mo,
     pd,
     range_error,
     selected_routes,
-    selected_source,
+    selected_sources,
     start_ms,
     time_x,
     utc_df,
     vega_truthy,
     week_tick_values,
 ):
-    route_rows = (
-        []
-        if range_error
-        else dq.query_traffic_by_route(
-            con,
-            selected_source,
-            start_ms,
-            end_ms,
-            bucket,
-            routes=selected_routes or None,
-        )
-    )
-    bot_rows = (
-        []
-        if range_error
-        else dq.query_traffic_people_vs_bots(
-            con,
-            selected_source,
-            start_ms,
-            end_ms,
-            bucket,
-            min_count=low_count_threshold,
-        )
-    )
-    parts = []
     traffic_people_vs_bots_chart = None
-    bot_wide = None
     if range_error:
-        parts.append(mo.callout(mo.md(range_error), kind="warn"))
+        traffic_tab = mo.callout(mo.md(range_error), kind="warn")
     else:
-        if route_rows:
-            route_df = utc_df(route_rows, "bucket_ts", "bucket_end_ts")
-            route_chart = bar_chart(
-                route_df,
-                y_field="request_count",
-                color_field="name",
-                y_title="Human requests",
-                color_title="Route",
-                title="Human Traffic by Route (ApiCalls) — faded final bar = in progress",
-                bucket=bucket,
-                height=300,
-            )
-            parts.append(
-                mo.ui.altair_chart(
-                    add_markers(
-                        route_chart,
-                        tick_values=(
-                            week_tick_values(route_df) if bucket == "week" else None
-                        ),
-                    )
-                )
-            )
-        else:
-            parts.append(
-                mo.callout(mo.md("No `ApiCalls` traffic in window."), kind="neutral")
-            )
-
-        bot_wide = utc_df(bot_rows, "bucket_ts", "bucket_end_ts") if bot_rows else None
-        if bot_wide is not None and not bot_wide.empty:
-            bot_wide = bot_wide.loc[bot_wide["total_requests"] > 0].copy()
-
-    if range_error:
-        pass
-    elif bot_wide is not None and not bot_wide.empty:
-        # Compute fade interval centered on each bucket timestamp, clamped to the area span.
-        min_ts = bot_wide["bucket_ts"].min()
-        max_ts = bot_wide["bucket_ts"].max()
-        if len(bot_wide) >= 2:
-            half = (bot_wide["bucket_end_ts"] - bot_wide["bucket_ts"]) / 2
-            bot_wide["fade_start_ts"] = (bot_wide["bucket_ts"] - half).clip(
-                lower=min_ts
-            )
-            bot_wide["fade_end_ts"] = (bot_wide["bucket_ts"] + half).clip(upper=max_ts)
-        else:
-            bot_wide["fade_start_ts"] = bot_wide["bucket_ts"]
-            bot_wide["fade_end_ts"] = bot_wide["bucket_bar_end_ts"]
-
-        bot_wide["fade_zero"] = 0.0
-        bot_wide["fade_one"] = 1.0
         cat_specs = [
             ("human", "human_share", "Human", 0),
             ("bot_light", "bot_light_share", "Bot (light)", 1),
             ("bot_heavy", "bot_heavy_share", "Bot (heavy)", 2),
         ]
-        fmt = "%b %d %H:%M UTC" if bucket in ("5min", "hour") else "%a %b %d, %Y"
-        long_rows = []
-        for row in bot_wide.to_dict("records"):
-            total = int(row["total_requests"])
-            is_part = bool(row["in_progress"])
-            is_low = bool(row["low_count"])
-            if is_part and is_low:
-                note = f"in progress · low volume (< {low_count_threshold})"
-            elif is_part:
-                note = "in progress (partial)"
-            elif is_low:
-                note = f"low volume (< {low_count_threshold})"
-            else:
-                note = "complete"
-            bucket_label = row["bucket_ts"].strftime(fmt)
-            for cnt_col, share_col, label, order_idx in cat_specs:
-                cnt = int(row[cnt_col])
-                share = float(row[share_col])
-                pct = round(share * 100)
-                long_rows.append(
-                    {
-                        "bucket_ts": row["bucket_ts"],
-                        "fade_start_ts": row["fade_start_ts"],
-                        "fade_end_ts": row["fade_end_ts"],
-                        "in_progress": is_part,
-                        "low_count": is_low,
-                        "bucket_label": bucket_label,
-                        "bucket_note": note,
-                        "category": label,
-                        "stack_order": order_idx,
-                        "share": share,
-                        "hover_text": f"{label} {pct}% · {cnt:,} of {total:,} requests",
-                    }
-                )
-        bot_long = pd.DataFrame(long_rows)
-
         cat_domain = ["Human", "Bot (light)", "Bot (heavy)"]
         # Distinct blue for Human; two shades of rose for Bot (light) / Bot (heavy).
         cat_range = ["#2563eb", "#fb7185", "#9f1239"]
-        w_ticks = week_tick_values(bot_long) if bucket == "week" else None
+        fmt = "%b %d %H:%M UTC" if bucket in ("5min", "hour") else "%a %b %d, %Y"
         fade_filter = (
             f"({vega_truthy('datum.low_count')} || {vega_truthy('datum.in_progress')})"
         )
@@ -932,123 +953,238 @@ def _(
         )
         veil_color = "#18181b" if is_dark else "#ffffff"
 
-        if len(bot_wide) >= 2:
-            area_layer = (
-                alt.Chart(bot_long)
-                .mark_area(opacity=0.92)
-                .encode(
-                    x=time_x("bucket_ts", bucket, tick_values=w_ticks),
-                    y=alt.Y(
-                        "share:Q",
-                        stack="normalize",
-                        axis=alt.Axis(format=".0%"),
-                        title="Share of requests",
-                    ),
-                    color=color_enc,
-                    order=alt.Order("stack_order:Q"),
-                    tooltip=bot_tooltips,
+        traffic_panels: list[tuple[str, object]] = []
+        for _src in selected_sources:
+            route_rows = dq.query_traffic_by_route(
+                con,
+                _src,
+                start_ms,
+                end_ms,
+                bucket,
+                routes=selected_routes or None,
+            )
+            bot_rows = dq.query_traffic_people_vs_bots(
+                con,
+                _src,
+                start_ms,
+                end_ms,
+                bucket,
+                min_count=low_count_threshold,
+            )
+            parts = []
+            if route_rows:
+                route_df = utc_df(route_rows, "bucket_ts", "bucket_end_ts")
+                route_chart = bar_chart(
+                    route_df,
+                    y_field="request_count",
+                    color_field="name",
+                    y_title="Human requests",
+                    color_title="Route",
+                    title="Human Traffic by Route (ApiCalls) — faded final bar = in progress",
+                    bucket=bucket,
+                    height=300,
                 )
-            )
-            fade_veil_layer = (
-                alt.Chart(bot_wide)
-                .transform_filter(fade_filter)
-                .mark_rect(fill=veil_color, opacity=0.65)
-                .encode(
-                    x=time_x("fade_start_ts", bucket, tick_values=w_ticks),
-                    x2="fade_end_ts:T",
-                    y=alt.Y(
-                        "fade_one:Q",
-                        axis=alt.Axis(format=".0%"),
-                        title="Share of requests",
-                    ),
-                    y2="fade_zero:Q",
+                parts.append(
+                    mo.ui.altair_chart(
+                        add_markers(
+                            route_chart,
+                            tick_values=(
+                                week_tick_values(route_df)
+                                if bucket == "week"
+                                else None
+                            ),
+                            source=_src,
+                        )
+                    )
                 )
-            )
-            # Invisible per-bucket/per-band hit targets ensure tooltips report the hovered bucket, not row 0.
-            hover_hit_layer = (
-                alt.Chart(bot_long)
-                .transform_stack(
-                    stack="share",
-                    groupby=["bucket_ts"],
-                    sort=[alt.SortField("stack_order")],
-                    offset="normalize",
-                    as_=["_y0", "_y1"],
+            else:
+                parts.append(
+                    mo.callout(mo.md("No `ApiCalls` traffic in window."), kind="neutral")
                 )
-                .mark_rect(fill=veil_color, opacity=0.001)
-                .encode(
-                    x=time_x("fade_start_ts", bucket, tick_values=w_ticks),
-                    x2="fade_end_ts:T",
-                    y=alt.Y(
-                        "_y1:Q",
-                        axis=alt.Axis(format=".0%"),
-                        title="Share of requests",
-                    ),
-                    y2="_y0:Q",
-                    tooltip=bot_tooltips,
-                )
-            )
-            share_chart = alt.layer(
-                area_layer, fade_veil_layer, hover_hit_layer
-            ).properties(
-                title="Share of Requests: Humans vs Bots",
-                height=260,
-                width="container",
-            )
-        else:
-            stacked_single = alt.Chart(bot_long).transform_stack(
-                stack="share",
-                groupby=["bucket_ts"],
-                sort=[alt.SortField("stack_order")],
-                offset="normalize",
-                as_=["_y0", "_y1"],
-            )
-            single_enc = {
-                "x": time_x("fade_start_ts", bucket, tick_values=w_ticks),
-                "x2": "fade_end_ts:T",
-                "y": alt.Y(
-                    "_y1:Q",
-                    axis=alt.Axis(format=".0%"),
-                    title="Share of requests",
-                ),
-                "y2": "_y0:Q",
-                "tooltip": bot_tooltips,
-            }
-            lone_is_faded = bool(
-                bot_wide["low_count"].iloc[0] or bot_wide["in_progress"].iloc[0]
-            )
-            share_chart = alt.layer(
-                stacked_single.transform_filter(f"!({fade_filter})")
-                .mark_rect(opacity=0.92)
-                .encode(
-                    **single_enc,
-                    color=color_enc_faded if lone_is_faded else color_enc,
-                ),
-                stacked_single.transform_filter(fade_filter)
-                .mark_rect(opacity=0.32)
-                .encode(
-                    **single_enc,
-                    color=color_enc if lone_is_faded else color_enc_faded,
-                ),
-            ).properties(
-                title="Share of Requests: Humans vs Bots",
-                height=260,
-                width="container",
-            )
 
-        traffic_people_vs_bots_chart = add_markers(share_chart, tick_values=w_ticks)
-        parts.append(mo.ui.altair_chart(traffic_people_vs_bots_chart))
-        parts.append(
-            mo.md(
-                f"Share sums to 100% (`Human` + `Bot (light)` + `Bot (heavy)`). Buckets with `< {low_count_threshold}` total requests or in-progress buckets are faded; hover a band to inspect exact counts and shares."
+            bot_wide = (
+                utc_df(bot_rows, "bucket_ts", "bucket_end_ts") if bot_rows else None
             )
+            if bot_wide is not None and not bot_wide.empty:
+                bot_wide = bot_wide.loc[bot_wide["total_requests"] > 0].copy()
+
+            if bot_wide is not None and not bot_wide.empty:
+                min_ts = bot_wide["bucket_ts"].min()
+                max_ts = bot_wide["bucket_ts"].max()
+                if len(bot_wide) >= 2:
+                    half = (bot_wide["bucket_end_ts"] - bot_wide["bucket_ts"]) / 2
+                    bot_wide["fade_start_ts"] = (bot_wide["bucket_ts"] - half).clip(
+                        lower=min_ts
+                    )
+                    bot_wide["fade_end_ts"] = (bot_wide["bucket_ts"] + half).clip(
+                        upper=max_ts
+                    )
+                else:
+                    bot_wide["fade_start_ts"] = bot_wide["bucket_ts"]
+                    bot_wide["fade_end_ts"] = bot_wide["bucket_bar_end_ts"]
+
+                bot_wide["fade_zero"] = 0.0
+                bot_wide["fade_one"] = 1.0
+                long_rows = []
+                for row in bot_wide.to_dict("records"):
+                    total = int(row["total_requests"])
+                    is_part = bool(row["in_progress"])
+                    is_low = bool(row["low_count"])
+                    if is_part and is_low:
+                        note = f"in progress · low volume (< {low_count_threshold})"
+                    elif is_part:
+                        note = "in progress (partial)"
+                    elif is_low:
+                        note = f"low volume (< {low_count_threshold})"
+                    else:
+                        note = "complete"
+                    bucket_label = row["bucket_ts"].strftime(fmt)
+                    for cnt_col, share_col, label, order_idx in cat_specs:
+                        cnt = int(row[cnt_col])
+                        share = float(row[share_col])
+                        pct = round(share * 100)
+                        long_rows.append(
+                            {
+                                "bucket_ts": row["bucket_ts"],
+                                "fade_start_ts": row["fade_start_ts"],
+                                "fade_end_ts": row["fade_end_ts"],
+                                "in_progress": is_part,
+                                "low_count": is_low,
+                                "bucket_label": bucket_label,
+                                "bucket_note": note,
+                                "category": label,
+                                "stack_order": order_idx,
+                                "share": share,
+                                "hover_text": f"{label} {pct}% · {cnt:,} of {total:,} requests",
+                            }
+                        )
+                bot_long = pd.DataFrame(long_rows)
+                w_ticks = week_tick_values(bot_long) if bucket == "week" else None
+
+                if len(bot_wide) >= 2:
+                    area_layer = (
+                        alt.Chart(bot_long)
+                        .mark_area(opacity=0.92)
+                        .encode(
+                            x=time_x("bucket_ts", bucket, tick_values=w_ticks),
+                            y=alt.Y(
+                                "share:Q",
+                                stack="normalize",
+                                axis=alt.Axis(format=".0%"),
+                                title="Share of requests",
+                            ),
+                            color=color_enc,
+                            order=alt.Order("stack_order:Q"),
+                            tooltip=bot_tooltips,
+                        )
+                    )
+                    fade_veil_layer = (
+                        alt.Chart(bot_wide)
+                        .transform_filter(fade_filter)
+                        .mark_rect(fill=veil_color, opacity=0.65)
+                        .encode(
+                            x=time_x("fade_start_ts", bucket, tick_values=w_ticks),
+                            x2="fade_end_ts:T",
+                            y=alt.Y(
+                                "fade_one:Q",
+                                axis=alt.Axis(format=".0%"),
+                                title="Share of requests",
+                            ),
+                            y2="fade_zero:Q",
+                        )
+                    )
+                    hover_hit_layer = (
+                        alt.Chart(bot_long)
+                        .transform_stack(
+                            stack="share",
+                            groupby=["bucket_ts"],
+                            sort=[alt.SortField("stack_order")],
+                            offset="normalize",
+                            as_=["_y0", "_y1"],
+                        )
+                        .mark_rect(fill=veil_color, opacity=0.001)
+                        .encode(
+                            x=time_x("fade_start_ts", bucket, tick_values=w_ticks),
+                            x2="fade_end_ts:T",
+                            y=alt.Y(
+                                "_y1:Q",
+                                axis=alt.Axis(format=".0%"),
+                                title="Share of requests",
+                            ),
+                            y2="_y0:Q",
+                            tooltip=bot_tooltips,
+                        )
+                    )
+                    share_chart = alt.layer(
+                        area_layer, fade_veil_layer, hover_hit_layer
+                    ).properties(
+                        title="Share of Requests: Humans vs Bots",
+                        height=260,
+                        width="container",
+                    )
+                else:
+                    stacked_single = alt.Chart(bot_long).transform_stack(
+                        stack="share",
+                        groupby=["bucket_ts"],
+                        sort=[alt.SortField("stack_order")],
+                        offset="normalize",
+                        as_=["_y0", "_y1"],
+                    )
+                    single_enc = {
+                        "x": time_x("fade_start_ts", bucket, tick_values=w_ticks),
+                        "x2": "fade_end_ts:T",
+                        "y": alt.Y(
+                            "_y1:Q",
+                            axis=alt.Axis(format=".0%"),
+                            title="Share of requests",
+                        ),
+                        "y2": "_y0:Q",
+                        "tooltip": bot_tooltips,
+                    }
+                    lone_is_faded = bool(
+                        bot_wide["low_count"].iloc[0]
+                        or bot_wide["in_progress"].iloc[0]
+                    )
+                    share_chart = alt.layer(
+                        stacked_single.transform_filter(f"!({fade_filter})")
+                        .mark_rect(opacity=0.92)
+                        .encode(
+                            **single_enc,
+                            color=color_enc_faded if lone_is_faded else color_enc,
+                        ),
+                        stacked_single.transform_filter(fade_filter)
+                        .mark_rect(opacity=0.32)
+                        .encode(
+                            **single_enc,
+                            color=color_enc if lone_is_faded else color_enc_faded,
+                        ),
+                    ).properties(
+                        title="Share of Requests: Humans vs Bots",
+                        height=260,
+                        width="container",
+                    )
+
+                layered_bot = add_markers(share_chart, tick_values=w_ticks, source=_src)
+                if traffic_people_vs_bots_chart is None:
+                    traffic_people_vs_bots_chart = layered_bot
+                parts.append(mo.ui.altair_chart(layered_bot))
+            else:
+                parts.append(
+                    mo.callout(
+                        mo.md("No `ServerHealth` traffic counters in window."),
+                        kind="neutral",
+                    )
+                )
+            traffic_panels.append((_src, mo.vstack(parts)))
+
+        traffic_tab = mo.vstack(
+            [
+                layout_source_panels(traffic_panels),
+                mo.md(
+                    f"Share sums to 100% (`Human` + `Bot (light)` + `Bot (heavy)`). Buckets with `< {low_count_threshold}` total requests or in-progress buckets are faded; hover a band to inspect exact counts and shares."
+                ),
+            ]
         )
-    else:
-        parts.append(
-            mo.callout(
-                mo.md("No `ServerHealth` traffic counters in window."), kind="neutral"
-            )
-        )
-    traffic_tab = mo.vstack(parts)
     return traffic_people_vs_bots_chart, traffic_tab
 
 
@@ -1063,12 +1199,13 @@ def _(
     dq,
     end_ms,
     html_escape,
+    layout_source_panels,
     line_with_partial,
     mo,
     now_ms,
     pd,
     range_error,
-    selected_source,
+    selected_sources,
     start_ms,
     utc_df,
     week_tick_values,
@@ -1161,26 +1298,51 @@ def _(
                 )
             status_block = mo.vstack(status_parts)
 
-        pipe = dq.query_pipeline(con, selected_source, start_ms, end_ms, bucket)
-        series = pipe["series"]
-        if not series:
-            health_tab = mo.vstack(
-                [
-                    status_block,
-                    mo.callout(
-                        mo.md("No `ServerHealth` samples in selected window."),
-                        kind="neutral",
-                    ),
-                ]
-            )
-        else:
+        pipe_panels: list[tuple[str, object]] = []
+        ref_expected_df = pd.DataFrame([{"y": 60.0, "label": "1h (expected)"}])
+        ref_alert_df = pd.DataFrame([{"y": 120.0, "label": "2h (alert)"}])
+        ref_expected_rule = (
+            alt.Chart(ref_expected_df)
+            .mark_rule(color="#64748b", strokeDash=[6, 4], strokeWidth=1.5)
+            .encode(y="y:Q")
+        )
+        ref_expected_text = (
+            alt.Chart(ref_expected_df)
+            .mark_text(align="left", dx=6, dy=-6, fontSize=11, color="#94a3b8")
+            .encode(x=alt.value(0), y="y:Q", text="label:N")
+        )
+        ref_alert_rule = (
+            alt.Chart(ref_alert_df)
+            .mark_rule(color="#dc2626", strokeDash=[6, 4], strokeWidth=1.5)
+            .encode(y="y:Q")
+        )
+        ref_alert_text = (
+            alt.Chart(ref_alert_df)
+            .mark_text(align="left", dx=6, dy=-6, fontSize=11, color="#dc2626")
+            .encode(x=alt.value(0), y="y:Q", text="label:N")
+        )
+
+        for _src in selected_sources:
+            pipe = dq.query_pipeline(con, _src, start_ms, end_ms, bucket)
+            series = pipe["series"]
+            if not series:
+                pipe_panels.append(
+                    (
+                        _src,
+                        mo.callout(
+                            mo.md("No `ServerHealth` samples in selected window."),
+                            kind="neutral",
+                        ),
+                    )
+                )
+                continue
             pipe_df = utc_df(series, "bucket_ts", "bucket_end_ts")
             w_ticks_health = week_tick_values(pipe_df) if bucket == "week" else None
             delay_base = line_with_partial(
                 pipe_df,
                 y_field="max_oldest_pending_min",
                 y_title="Upload delay (min)",
-                title=f"Upload Delay Over Time ({selected_source}) — dashed tail = in progress, orange = release, red = restart",
+                title=f"Upload Delay Over Time ({_src}) — dashed tail = in progress, orange = release, red = restart",
                 bucket=bucket,
                 height=300,
                 fixed_color="#7c3aed",
@@ -1188,29 +1350,7 @@ def _(
                     alt.Tooltip("max_oldest_pending_sec:Q", title="Seconds"),
                 ],
             )
-            ref_expected_df = pd.DataFrame([{"y": 60.0, "label": "1h (expected)"}])
-            ref_alert_df = pd.DataFrame([{"y": 120.0, "label": "2h (alert)"}])
-            ref_expected_rule = (
-                alt.Chart(ref_expected_df)
-                .mark_rule(color="#64748b", strokeDash=[6, 4], strokeWidth=1.5)
-                .encode(y="y:Q")
-            )
-            ref_expected_text = (
-                alt.Chart(ref_expected_df)
-                .mark_text(align="left", dx=6, dy=-6, fontSize=11, color="#94a3b8")
-                .encode(x=alt.value(0), y="y:Q", text="label:N")
-            )
-            ref_alert_rule = (
-                alt.Chart(ref_alert_df)
-                .mark_rule(color="#dc2626", strokeDash=[6, 4], strokeWidth=1.5)
-                .encode(y="y:Q")
-            )
-            ref_alert_text = (
-                alt.Chart(ref_alert_df)
-                .mark_text(align="left", dx=6, dy=-6, fontSize=11, color="#dc2626")
-                .encode(x=alt.value(0), y="y:Q", text="label:N")
-            )
-            upload_delay_chart = add_markers(
+            src_delay_chart = add_markers(
                 alt.layer(
                     delay_base,
                     ref_expected_rule,
@@ -1220,7 +1360,10 @@ def _(
                 ),
                 include_restarts=True,
                 tick_values=w_ticks_health,
+                source=_src,
             )
+            if upload_delay_chart is None:
+                upload_delay_chart = src_delay_chart
 
             spool_mib_chart = line_with_partial(
                 pipe_df,
@@ -1273,6 +1416,7 @@ def _(
                                                 add_markers(
                                                     spool_mib_chart,
                                                     tick_values=w_ticks_health,
+                                                    source=_src,
                                                 )
                                             ),
                                             mo.md(
@@ -1286,6 +1430,7 @@ def _(
                                                 add_markers(
                                                     spool_seg_chart,
                                                     tick_values=w_ticks_health,
+                                                    source=_src,
                                                 )
                                             ),
                                             mo.md(
@@ -1298,7 +1443,11 @@ def _(
                                 gap=1,
                             ),
                             mo.ui.altair_chart(
-                                add_markers(err_chart, tick_values=w_ticks_health)
+                                add_markers(
+                                    err_chart,
+                                    tick_values=w_ticks_health,
+                                    source=_src,
+                                )
                             ),
                             mo.md(
                                 "_Upload retries are normal during transient network blips; "
@@ -1308,13 +1457,18 @@ def _(
                     )
                 }
             )
-            health_tab = mo.vstack(
-                [
-                    status_block,
-                    mo.ui.altair_chart(upload_delay_chart),
-                    details_accordion,
-                ]
+            pipe_panels.append(
+                (
+                    _src,
+                    mo.vstack(
+                        [
+                            mo.ui.altair_chart(src_delay_chart),
+                            details_accordion,
+                        ]
+                    ),
+                )
             )
+        health_tab = mo.vstack([status_block, layout_source_panels(pipe_panels)])
     return health_tab, upload_delay_chart
 
 
