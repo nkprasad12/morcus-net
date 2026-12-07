@@ -700,9 +700,7 @@ test.describe("UI V2 dictionary", () => {
     await reportBtn.click();
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Issues / Feedback")).toBeVisible();
-    await expect(
-      dialog.getByText("This report will be visible to the general public")
-    ).toBeVisible();
+    await expect(dialog.getByText("Reports are public")).toBeVisible();
 
     const textarea = dialog.locator("textarea.report-textarea");
     await expect(textarea).toBeVisible();
