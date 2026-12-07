@@ -150,7 +150,7 @@ describe("MorcusExperimentalTextsView", () => {
     expect(visibleTitles()).toHaveLength(ENTRIES.length);
   });
 
-  test("shows the empty state, and empty-state reset clears every filter", () => {
+  test("shows the empty state and hides it again when filters are cleared", () => {
     mount();
     const empty = document.querySelector<HTMLElement>(
       "#experimental-texts-empty-state"
@@ -166,7 +166,8 @@ describe("MorcusExperimentalTextsView", () => {
     expect(toggleAll.hidden).toBe(true);
     expect(countText()).toBe("0 works · 0 authors");
 
-    click('[data-role="experimental-texts-empty-reset"]');
+    type("");
+    click('[data-period-filter="all"]');
     expect(input().value).toBe("");
     expect(visibleTitles()).toHaveLength(ENTRIES.length);
     expect(empty.hidden).toBe(true);

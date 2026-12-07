@@ -212,7 +212,6 @@ describe("library SSR & client hydration", () => {
       el.innerHTML = `
         <header class="library-header">
           <input type="text" id="library-search-input" />
-          <button type="button" id="library-reset-filter-btn">Reset</button>
           <div class="library-filter-pills">
             <button type="button" class="filter-pill active" data-filter="all">All</button>
             <button type="button" class="filter-pill" data-filter="macra">Macronized</button>
@@ -447,11 +446,9 @@ describe("library SSR & client hydration", () => {
       expect(item(el, CAESAR).hidden).toBe(true);
       expect(item(el, CATULLUS).hidden).toBe(false);
 
-      // Reset
-      const resetBtn = el.querySelector<HTMLButtonElement>(
-        "#library-reset-filter-btn"
-      )!;
-      resetBtn.click();
+      // Clear search query
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
 
       expect(item(el, CAESAR).hidden).toBe(false);
       expect(item(el, CATULLUS).hidden).toBe(false);
@@ -561,7 +558,7 @@ describe("library SSR & client hydration", () => {
       expect(shownInGroup(el, CAESAR)).toBe(1);
       expect(group(el, CATULLUS).hidden).toBe(true);
 
-      el.querySelector<HTMLButtonElement>("#library-reset-filter-btn")!.click();
+      el.querySelector<HTMLButtonElement>('[data-filter="all"]')!.click();
       expect(group(el, CAESAR).hidden).toBe(false);
       expect(group(el, CATULLUS).hidden).toBe(false);
       expect(shownInGroup(el, CAESAR)).toBe(2);
@@ -584,7 +581,8 @@ describe("library SSR & client hydration", () => {
 
       // Clearing the filter re-folds auto-opened Caesar, while leaving
       // originally-open Catullus open.
-      el.querySelector<HTMLButtonElement>("#library-reset-filter-btn")!.click();
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
       expect(group(el, CAESAR).open).toBe(false);
       expect(group(el, CATULLUS).open).toBe(true);
       expect(group(el, CATULLUS).hidden).toBe(false);

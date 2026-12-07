@@ -31,7 +31,6 @@ export const EXPERIMENTAL_TEXTS_CATALOG_ROLES = {
   shownWorks: "experimental-texts-shown-works",
   shownAuthors: "experimental-texts-shown-authors",
   toggleAll: "experimental-texts-toggle-all",
-  emptyReset: "experimental-texts-empty-reset",
 } as const;
 
 /**

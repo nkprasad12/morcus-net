@@ -242,26 +242,23 @@
 .empty-state,
 .library-empty-state {
   text-align: center;
-  padding: 3.5rem var(--space-8);
-  background: var(--card-bg);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-xl);
-  margin: var(--space-9) 0;
+  padding: var(--space-9) var(--space-6);
+  margin: var(--space-6) 0;
 }
 
 .empty-state-title,
 .library-empty-title {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--text);
-  margin: 0 0 var(--space-4);
+  font-size: 1.05rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin: 0 0 var(--space-3);
 }
 
 .empty-state-desc,
 .library-empty-desc {
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   color: var(--text-muted);
-  margin: 0 0 var(--space-7);
+  margin: 0 0 var(--space-6);
 }
 
 .empty-state-standalone,

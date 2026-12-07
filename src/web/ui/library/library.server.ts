@@ -251,7 +251,6 @@ export async function renderLibraryPageHtml(): Promise<string> {
       <div id="library-empty-state" class="empty-state library-empty-state" hidden>
         <p class="empty-state-title library-empty-title">No works match your filter</p>
         <p class="empty-state-desc library-empty-desc">Clear your search query or change the filter.</p>
-        <button type="button" class="btn btn-secondary" id="library-reset-filter-btn">Show All Works</button>
       </div>
 
       <div class="library-main" id="library-main">

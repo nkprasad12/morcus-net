@@ -239,9 +239,6 @@ export function renderExperimentalTextsCatalogContentHtml(
       <div id="experimental-texts-empty-state" class="empty-state experimental-texts-empty-state" hidden>
         <p class="empty-state-title">No Experimental Texts match your filter</p>
         <p class="empty-state-desc">Try clearing your search query or choosing a different source or period filter.</p>
-        <button type="button" class="btn btn-secondary" data-role="${
-          roles.emptyReset
-        }">Show All Experimental Texts</button>
       </div>
       <main class="experimental-texts-main" id="experimental-texts-main" data-js-only>
         <div class="experimental-texts-groups">

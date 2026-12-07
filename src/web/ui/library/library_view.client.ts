@@ -72,9 +72,6 @@ export class MorcusLibraryView extends BaseElement {
     this.#hydrateSavedSpots();
 
     const input = this.scope.$<HTMLInputElement>("#library-search-input");
-    const emptyResetBtn = this.scope.$<HTMLButtonElement>(
-      "#library-reset-filter-btn"
-    );
 
     if (input) {
       this.scope.listen(input, "input", () => {
@@ -99,14 +96,6 @@ export class MorcusLibraryView extends BaseElement {
         this.#setFilter(filter);
       }
     );
-
-    if (emptyResetBtn && input) {
-      this.scope.listen(emptyResetBtn, "click", () => {
-        input.value = "";
-        this.#currentQuery = "";
-        this.#setFilter("all");
-      });
-    }
 
     const toggleAllBtn = this.scope.$<HTMLButtonElement>(
       `[data-role="${ROLES.toggleAll}"]`

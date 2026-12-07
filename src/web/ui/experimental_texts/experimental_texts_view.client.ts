@@ -77,13 +77,6 @@ export class MorcusExperimentalTextsView extends BaseElement {
       this.#filters[kind] = value;
       this.#apply();
     });
-    this.scope.listen(this.#role(ROLES.emptyReset), "click", () => {
-      if (input) input.value = "";
-      this.#query = [];
-      this.#filters.source = this.#filters.period = "all";
-      this.#apply();
-      input?.focus();
-    });
     this.scope.listen(this.#role(ROLES.toggleAll), "click", () => {
       this.#toggleAllGroups();
     });
