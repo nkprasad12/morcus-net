@@ -332,7 +332,9 @@ def snap_brush_range(
     Returns ``None`` if the snapped range does not overlap ``[window_start_ms, window_end_ms]``.
     """
     b = validate_bucket(bucket)
-    lo_in, hi_in = (raw_lo_ms, raw_hi_ms) if raw_lo_ms <= raw_hi_ms else (raw_hi_ms, raw_lo_ms)
+    lo_in, hi_in = (
+        (raw_lo_ms, raw_hi_ms) if raw_lo_ms <= raw_hi_ms else (raw_hi_ms, raw_lo_ms)
+    )
     snapped_lo = floor_to_bucket_utc(lo_in, b)
     snapped_hi = floor_to_bucket_utc(hi_in, b) + BUCKET_MS[b] - 1
     if snapped_hi < window_start_ms or snapped_lo > window_end_ms:
@@ -960,9 +962,7 @@ def _build_inspector_where(
     cleaned_search = (search_text or "").strip()
     if cleaned_search:
         escaped = (
-            cleaned_search.replace("\\", "\\\\")
-            .replace("%", "\\%")
-            .replace("_", "\\_")
+            cleaned_search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         )
         like_pat = f"%{escaped}%"
         clauses.append(
@@ -1212,8 +1212,6 @@ def query_inspector_samples(
     for r in rows:
         ts_val = r.pop("ts_utc", None)
         r["time_utc"] = (
-            ts_val.strftime("%b %d %H:%M:%S")
-            if isinstance(ts_val, datetime)
-            else ""
+            ts_val.strftime("%b %d %H:%M:%S") if isinstance(ts_val, datetime) else ""
         )
     return rows

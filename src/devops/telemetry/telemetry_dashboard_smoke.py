@@ -857,7 +857,8 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 telemetry_duckdb.rebuild_partition(
                     "ServerHealth",
                     [str(raw_path)],
-                    parquet_dir / f"source={src}/ServerHealth/dt=2026-11-17/data.parquet",
+                    parquet_dir
+                    / f"source={src}/ServerHealth/dt=2026-11-17/data.parquet",
                 )
             con = telemetry_duckdb.connect_with_views(parquet_dir, empty_dir=empty_dir)
             try:
@@ -1021,7 +1022,9 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                     base_ms + 4 * dq.HOUR_MS,
                     base_ms + 5 * dq.HOUR_MS - 1,
                 )
-                self.assertEqual(bd["by_user_agent"][0]["user_agent"], "FakeCrawler/2.0")
+                self.assertEqual(
+                    bd["by_user_agent"][0]["user_agent"], "FakeCrawler/2.0"
+                )
                 self.assertEqual(bd["by_user_agent"][0]["requests"], 60)
                 self.assertEqual(bd["by_user_agent"][0]["no_sec_fetch_pct"], 100.0)
 
@@ -1052,7 +1055,9 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 self.assertEqual(len(samples), 4)
                 self.assertEqual(samples[0]["build"], "bbb22222")
                 self.assertEqual(samples[0]["route"], "/corpus/query")
-                self.assertGreaterEqual(samples[0]["latency_ms"], samples[-1]["latency_ms"])
+                self.assertGreaterEqual(
+                    samples[0]["latency_ms"], samples[-1]["latency_ms"]
+                )
 
                 # ILIKE wildcards (% and _) are escaped literally
                 wildcard_summary = dq.query_inspector_summary(
@@ -1065,9 +1070,7 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 self.assertEqual(wildcard_summary["total_requests"], 0)
 
                 # Empty sources returns 0 cleanly
-                empty_summary = dq.query_inspector_summary(
-                    con, [], start_ms, end_ms
-                )
+                empty_summary = dq.query_inspector_summary(con, [], start_ms, end_ms)
                 self.assertEqual(empty_summary["total_requests"], 0)
             finally:
                 con.close()

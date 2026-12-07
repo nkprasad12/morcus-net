@@ -716,9 +716,7 @@ def _(
                     t0 = _parse_brush_ms(bounds[0])
                     t1 = _parse_brush_ms(bounds[1])
                     if t0 is not None and t1 is not None:
-                        snapped = dq.snap_brush_range(
-                            t0, t1, bucket, start_ms, end_ms
-                        )
+                        snapped = dq.snap_brush_range(t0, t1, bucket, start_ms, end_ms)
                         if snapped is None:
                             return
                         lo, hi = snapped
@@ -807,7 +805,9 @@ def _(
                     (
                         _src,
                         mo.callout(
-                            mo.md("No `ServerHealth` memory rows in the selected window."),
+                            mo.md(
+                                "No `ServerHealth` memory rows in the selected window."
+                            ),
                             kind="neutral",
                         ),
                     )
@@ -939,7 +939,9 @@ def _(
                     (
                         _src,
                         mo.callout(
-                            mo.md("No `ApiCalls` latency rows matching the current filters."),
+                            mo.md(
+                                "No `ApiCalls` latency rows matching the current filters."
+                            ),
                             kind="neutral",
                         ),
                     )
@@ -1128,9 +1130,7 @@ def _(
                         add_markers(
                             route_chart,
                             tick_values=(
-                                week_tick_values(route_df)
-                                if bucket == "week"
-                                else None
+                                week_tick_values(route_df) if bucket == "week" else None
                             ),
                             source=_src,
                         ),
@@ -1139,7 +1139,9 @@ def _(
                 )
             else:
                 parts.append(
-                    mo.callout(mo.md("No `ApiCalls` traffic in window."), kind="neutral")
+                    mo.callout(
+                        mo.md("No `ApiCalls` traffic in window."), kind="neutral"
+                    )
                 )
 
             bot_wide = (
@@ -1282,8 +1284,7 @@ def _(
                         "tooltip": bot_tooltips,
                     }
                     lone_is_faded = bool(
-                        bot_wide["low_count"].iloc[0]
-                        or bot_wide["in_progress"].iloc[0]
+                        bot_wide["low_count"].iloc[0] or bot_wide["in_progress"].iloc[0]
                     )
                     share_chart = alt.layer(
                         stacked_single.transform_filter(f"!({fade_filter})")
