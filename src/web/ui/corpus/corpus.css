@@ -90,8 +90,9 @@
 }
 
 .corpus-inflection-summary {
-  cursor: pointer;
-  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .corpus-inflection-body {
@@ -140,6 +141,7 @@ details.corpus-help-card {
   box-shadow: none;
 }
 
+.corpus-inflection-summary,
 .guide-summary,
 .guide-subaccordion-summary,
 .corpus-syntax-link {
@@ -148,6 +150,7 @@ details.corpus-help-card {
   user-select: none;
 }
 
+.corpus-inflection-summary::-webkit-details-marker,
 .guide-summary::-webkit-details-marker,
 .guide-subaccordion-summary::-webkit-details-marker,
 .corpus-syntax-link::-webkit-details-marker {
@@ -201,6 +204,7 @@ details.corpus-help-card {
   flex-shrink: 0;
 }
 
+.corpus-inflection-chevron,
 .guide-chevron,
 .guide-subaccordion-chevron,
 .corpus-syntax-chevron {
@@ -216,6 +220,9 @@ details.corpus-help-card {
   transform: rotate(180deg);
 }
 
+.corpus-inflection-notice[open]
+  > .corpus-inflection-summary
+  .corpus-inflection-chevron,
 .guide-subaccordion[open]
   > .guide-subaccordion-summary
   .guide-subaccordion-chevron {

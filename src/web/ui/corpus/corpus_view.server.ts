@@ -144,7 +144,13 @@ function renderDisclaimers(view: CorpusSearchView): SafeHtml {
   }
   return html`<details class="corpus-inflection-notice">
     <summary class="corpus-inflection-summary">
-      Inflected match may include false positives
+      ${raw(
+        renderIconSvg("strokeChevronRight", {
+          className: "corpus-inflection-chevron",
+          strokeWidth: 2.5,
+        })
+      )}
+      <span>Inflected match may include false positives</span>
     </summary>
     <div class="corpus-inflection-body">
       <p class="corpus-inflection-lead">
