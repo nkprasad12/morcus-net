@@ -88,6 +88,10 @@ export function createApiRoutes(
     // of the build, and filters by active dictionaries on the client. Any
     // `d`/`dict`/`lang` parameters or cookies are ignored here.
     const normalizedPrefix = removeDiacritics(query).toLowerCase();
+    if (normalizedPrefix.length < 2) {
+      res.status(400).json({ error: "Prefix must be at least 2 characters." });
+      return;
+    }
     if (
       options?.completions !== undefined &&
       normalizedPrefix.length === 2 &&

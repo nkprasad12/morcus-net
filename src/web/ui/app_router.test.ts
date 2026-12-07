@@ -590,6 +590,23 @@ describe("app_router integration", () => {
     expect(mockFusedDict.getCompletions).not.toHaveBeenCalled();
   });
 
+  test("GET /api/completions rejects prefixes shorter than 2 characters with 400", async () => {
+    (mockFusedDict.getCompletions as jest.Mock).mockClear();
+    for (const url of [
+      "/api/completions?prefix=a",
+      "/api/completions?q=a",
+      "/api/completions?prefix=",
+      "/api/completions",
+    ]) {
+      const res = await request(app).get(url);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        error: "Prefix must be at least 2 characters.",
+      });
+    }
+    expect(mockFusedDict.getCompletions).not.toHaveBeenCalled();
+  });
+
   test("GET /api/completions returns dictionary chunk map for prefix", async () => {
     const res = await request(app).get("/api/completions?prefix=am");
     expect(res.status).toBe(200);
