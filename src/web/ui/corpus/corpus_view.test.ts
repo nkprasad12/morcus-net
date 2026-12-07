@@ -62,16 +62,21 @@ function text(doc: Document, selector: string): string {
 }
 
 describe("corpus page", () => {
-  test("landing: form, open help, welcome, no results or pager", async () => {
+  test("landing: form, starter examples, reference link, welcome, no results or pager", async () => {
     const doc = parse(renderCorpusPageHtml(await search({ q: "" })));
 
     expect(doc.title).toBe("Corpus | Morcus Latin Tools");
     const form = doc.querySelector("form.corpus-form");
     expect(form?.getAttribute("action")).toBe("/corpus");
     expect(form?.getAttribute("method")).toBe("GET");
-    expect(doc.querySelector("details.corpus-help")?.hasAttribute("open")).toBe(
-      true
+    expect(doc.querySelectorAll(".corpus-example-row").length).toBeGreaterThan(
+      0
     );
+    expect(
+      doc
+        .querySelector<HTMLAnchorElement>(".corpus-examples a.guide-ref-link")
+        ?.getAttribute("href")
+    ).toBe("/corpus/reference");
     expect(text(doc, ".corpus-welcome")).toContain(
       "Search classical Latin literature"
     );
@@ -102,9 +107,6 @@ describe("corpus page", () => {
     const doc = parse(renderCorpusPageHtml(await search()));
 
     expect(doc.title).toBe("Corpus | Morcus Latin Tools");
-    expect(
-      doc.querySelector("details.corpus-syntax-details")?.hasAttribute("open")
-    ).toBe(false);
     expect(text(doc, ".corpus-summary-headline")).toContain(
       "Found 1 results matching omnis"
     );
@@ -119,9 +121,11 @@ describe("corpus page", () => {
     // The engine's query time goes to telemetry, not the page.
     expect(doc.querySelector(".corpus-timing")).toBeNull();
     expect(text(doc, ".corpus-summary-detail")).not.toMatch(/\d ms\]/);
-    expect(doc.querySelector(".corpus-syntax-link")?.textContent).toContain(
-      "Syntax guide"
+    const refLink = doc.querySelector<HTMLAnchorElement>(
+      "a.corpus-syntax-link"
     );
+    expect(refLink?.textContent).toContain("Search reference");
+    expect(refLink?.getAttribute("href")).toBe("/corpus/reference");
     const heading = doc.querySelector<HTMLAnchorElement>(
       "a.corpus-result-heading"
     );
@@ -176,7 +180,7 @@ describe("corpus page", () => {
     );
   });
 
-  test("no results: message, expanded query guide, no pager", async () => {
+  test("no results: message, starter examples, reference link, no pager", async () => {
     const doc = parse(
       renderCorpusPageHtml(
         await search(
@@ -190,10 +194,14 @@ describe("corpus page", () => {
     expect(text(doc, ".corpus-summary-headline")).toContain(
       "No results found for omnis"
     );
-    expect(doc.querySelector("details.corpus-help")?.hasAttribute("open")).toBe(
-      true
+    expect(doc.querySelectorAll(".corpus-example-row").length).toBeGreaterThan(
+      0
     );
-    expect(text(doc, ".guide-title")).toBe("How to write queries");
+    expect(
+      doc
+        .querySelector<HTMLAnchorElement>(".corpus-examples a.guide-ref-link")
+        ?.getAttribute("href")
+    ).toBe("/corpus/reference");
     expect(doc.querySelector(".corpus-result")).toBeNull();
     expect(doc.querySelector(".corpus-next")).toBeNull();
   });
@@ -219,20 +227,13 @@ describe("corpus page", () => {
     expect(alert?.textContent).toContain("#Nobody x");
   });
 
-  test("the syntax guide links to /corpus/reference instead of embedding the category list", async () => {
+  test("landing links to /corpus/reference instead of embedding the category list", async () => {
     const doc = parse(renderCorpusPageHtml(await search({ q: "" })));
     expect(doc.querySelector("details.guide-categories")).toBeNull();
     const hrefs = Array.from(
       doc.querySelectorAll<HTMLAnchorElement>("a.guide-ref-link")
     ).map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(
-      expect.arrayContaining([
-        "/corpus/reference",
-        "/corpus/reference#inflections",
-        "/corpus/reference#proximity",
-        "/corpus/reference#authors",
-      ])
-    );
+    expect(hrefs).toEqual(["/corpus/reference"]);
   });
 
   test("the inflection disclaimer only shows for inflection filters", async () => {

@@ -21,8 +21,8 @@ import {
   slotAttr,
 } from "@/web/ui/core/nav/slots.common";
 import {
-  renderCorpusHelp,
-  renderInlineHelpDisclosure,
+  renderCorpusExamples,
+  renderInlineReferenceLink,
 } from "@/web/ui/corpus/corpus_help.server";
 import {
   CONTEXT_LEN,
@@ -93,7 +93,7 @@ function renderSummary(view: CorpusSearchView): SafeHtml {
     );
   }
   if (results.length > 0) {
-    items.push(renderInlineHelpDisclosure());
+    items.push(renderInlineReferenceLink());
   }
 
   const detailHtml = joinHtml(
@@ -172,12 +172,10 @@ function renderResultsBody(view: CorpusSearchView): SafeHtml {
   switch (outcome.kind) {
     case "landing":
       return html`<p class="corpus-welcome">
-          Search classical Latin literature by exact word (<code>amoris</code>),
-          inflection (<code>@case:genitive</code>), proximity (<code>~3</code>),
-          or author (<code>#Caesar</code>). Try an example below or enter a
-          query to start.
+          Search classical Latin literature by word, inflection, proximity, or
+          author. Enter a query above or try an example below.
         </p>
-        ${raw(renderCorpusHelp())}`;
+        ${raw(renderCorpusExamples())}`;
     case "error":
       return html`<div class="corpus-error" role="alert">
         <p>
@@ -188,7 +186,8 @@ function renderResultsBody(view: CorpusSearchView): SafeHtml {
       </div>`;
     case "results":
       if (outcome.results.length === 0) {
-        return html`${raw(renderDisclaimers(view))} ${raw(renderCorpusHelp())}`;
+        return html`${raw(renderDisclaimers(view))}
+        ${raw(renderCorpusExamples())}`;
       }
       return html`${raw(renderDisclaimers(view))}
         <ol class="corpus-result-list" start="${outcome.pageStart + 1}">

@@ -104,8 +104,6 @@ class MorcusCorpusView extends BaseElement<"nav"> {
         if (!(e instanceof MouseEvent) || !isPlainLeftClick(e)) return;
         // Our nav links; navigate() swaps the result slots
         e.preventDefault();
-        link.closest("details")?.removeAttribute("open");
-        link.closest("details.corpus-help")?.removeAttribute("open");
         void this.#navigate(link.href, { push: true, scrollToResults: true });
       }
     );

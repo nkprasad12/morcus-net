@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { renderCorpusHelp } from "@/web/ui/corpus/corpus_help.server";
+import { renderCorpusExamples } from "@/web/ui/corpus/corpus_help.server";
 import { CORPUS_REFERENCE_PATH } from "@/web/ui/corpus/corpus_params.common";
 import {
   buildCorpusReferencePageHtml,
@@ -92,34 +92,14 @@ describe("corpus reference page (/corpus/reference)", () => {
       });
     }
 
-    const helpDoc = parse(renderCorpusHelp());
-    const helpRefLinks = Array.from(
-      helpDoc.querySelectorAll<HTMLAnchorElement>(
+    const examplesDoc = parse(renderCorpusExamples());
+    const refLinks = Array.from(
+      examplesDoc.querySelectorAll<HTMLAnchorElement>(
         `a[href^="${CORPUS_REFERENCE_PATH}"]`
       )
     ).map((a) => a.getAttribute("href") ?? "");
 
-    expect(helpRefLinks).toEqual(
-      expect.arrayContaining([
-        CORPUS_REFERENCE_PATH,
-        `${CORPUS_REFERENCE_PATH}#inflections`,
-        `${CORPUS_REFERENCE_PATH}#proximity`,
-        `${CORPUS_REFERENCE_PATH}#authors`,
-      ])
-    );
-
-    for (const href of helpRefLinks) {
-      const hashIdx = href.indexOf("#");
-      if (hashIdx === -1) continue;
-      const targetId = href.slice(hashIdx + 1);
-      expect({
-        href,
-        exists: refDoc.getElementById(targetId) !== null,
-      }).toEqual({
-        href,
-        exists: true,
-      });
-    }
+    expect(refLinks).toContain(CORPUS_REFERENCE_PATH);
   });
 
   test("renders sorted authors, full display names from library summaries, and work codes without query links", async () => {
@@ -181,13 +161,9 @@ describe("corpus reference page (/corpus/reference)", () => {
     );
   });
 
-  test("documents wildcard syntax and limits in both the syntax guide and reference manual", () => {
-    const helpDoc = parse(renderCorpusHelp());
-    const helpText = text(helpDoc);
-    expect(helpText).toContain("*, @lemma, @case");
-    expect(helpText).toContain("con*, *que");
-    expect(helpText).toContain("Prefix or suffix wildcard (3+ letters)");
-    expect(helpText).toContain("in*bilis");
+  test("documents wildcard syntax and limits in starter examples and reference manual", () => {
+    const examplesDoc = parse(renderCorpusExamples());
+    expect(text(examplesDoc)).toContain("in*bilis");
 
     const refDoc = parse(renderCorpusReferenceContentHtml(CORPUS_TEST_AUTHORS));
     const wordsText = text(refDoc.getElementById("words"));

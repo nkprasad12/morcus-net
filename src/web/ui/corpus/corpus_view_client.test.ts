@@ -218,14 +218,15 @@ describe("<morcus-corpus-view>", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  test("a help example link runs the example and fills the form", async () => {
-    await mount("/corpus?q=omnis&contextLen=7&pageSize=50");
+  test("a starter example link runs the example and fills the form", async () => {
+    await mount("/corpus?contextLen=7&pageSize=50");
     serveSlots();
 
     const example = document.querySelector<HTMLAnchorElement>(
-      ".corpus-help a[data-corpus-nav]"
+      ".corpus-examples a[data-corpus-nav]"
     );
-    const exampleQuery = example?.textContent ?? "";
+    const exampleQuery =
+      example?.querySelector(".corpus-example-query")?.textContent ?? "";
     click(example);
     await settle();
 
@@ -315,34 +316,6 @@ describe("<morcus-corpus-view>", () => {
     expect(fetchMock).toHaveBeenCalledWith(expected, expect.anything());
     expect(currentPath()).toBe(expected);
     expect(input("q").value).toBe("amoris");
-  });
-
-  test("CORP-07: clicking a sample query card in the Syntax Guide closes the enclosing <details> before running the search", async () => {
-    await mount("/corpus?q=omnis&contextLen=20&pageSize=50");
-    serveSlots();
-
-    const inlineGuide = document.querySelector<HTMLDetailsElement>(
-      "details.corpus-syntax-details"
-    )!;
-    inlineGuide.open = true;
-    const mobileSubaccordion = inlineGuide.querySelector<HTMLDetailsElement>(
-      "details.guide-subaccordion:last-of-type"
-    )!;
-    mobileSubaccordion.open = true;
-
-    const card = mobileSubaccordion.querySelector<HTMLAnchorElement>(
-      "a.guide-mobile-example[data-corpus-nav]"
-    )!;
-    click(card);
-    expect(mobileSubaccordion.hasAttribute("open")).toBe(false);
-    expect(inlineGuide.hasAttribute("open")).toBe(false);
-    await settle();
-
-    expect(
-      document
-        .querySelector("details.corpus-syntax-details")
-        ?.hasAttribute("open")
-    ).toBe(false);
   });
 
   test("CORP-08: applying settings on Page 2+ resets cursor/pageStart to page 1, and Browser Back from Page 2 to Page 1 re-fetches Page 1", async () => {

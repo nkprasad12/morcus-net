@@ -1373,10 +1373,10 @@ test.describe("UI V2 corpus", () => {
 
     await page.goto("/corpus");
     await expect(page.locator(".corpus-welcome")).toBeVisible();
-    await expect(page.locator("details.corpus-help")).toHaveAttribute(
-      "open",
-      ""
-    );
+    await expect(page.locator(".corpus-example-row").first()).toBeVisible();
+    await expect(
+      page.locator(".corpus-examples a.guide-ref-link")
+    ).toHaveAttribute("href", "/corpus/reference");
 
     // Fill query and submit form natively
     await page.locator('input[name="q"]').fill("Roma");
@@ -1646,17 +1646,17 @@ test.describe("UI V2 corpus", () => {
     await expect(suggestions.locator("li").first()).toBeVisible();
   });
 
-  test("renders empty state with open syntax guide for zero-result query", async ({
+  test("renders starter examples and reference link for zero-result query", async ({
     page,
   }) => {
     await page.goto("/corpus?q=xyznonexistentword");
     await expect(page.locator(".corpus-summary-headline")).toContainText(
       "No results found for"
     );
-    await expect(page.locator("details.corpus-help")).toHaveAttribute(
-      "open",
-      ""
-    );
+    await expect(page.locator(".corpus-example-row").first()).toBeVisible();
+    await expect(
+      page.locator(".corpus-examples a.guide-ref-link")
+    ).toHaveAttribute("href", "/corpus/reference");
     await expect(page.locator(".corpus-result-list")).toHaveCount(0);
   });
 

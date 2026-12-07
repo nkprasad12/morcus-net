@@ -27,8 +27,8 @@ jest.mock("@/web/ui/reader/reader_loader.server", () =>
 
 describeInteractionConformance("corpus", {
   fixtures: buildCorpusFixtures,
-  // 7 Tier 1 targets (settings controls live inside the closed #corpus-settings dialog).
-  caps: { minRuns: 6 },
+  // 3 Tier 1 targets (settings live inside the closed #corpus-settings dialog).
+  caps: { minRuns: 3 },
   scenarios: [
     {
       fixture: "corpus-landing",

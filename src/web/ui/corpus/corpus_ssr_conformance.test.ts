@@ -20,10 +20,10 @@ jest.mock("@/web/ui/reader/reader_loader.server", () =>
 
 describeSsrConformance("corpus", {
   fixtures: buildCorpusFixtures,
-  // When this landed: 4 instances, 98 sweep activations, 98 after a bundle failure.
+  // 4 instances, 56 sweep activations after removing the inline syntax guide.
   floors: {
     sweptInstances: 3,
-    sweepActivations: 68,
-    bundleFailureActivations: 68,
+    sweepActivations: 50,
+    bundleFailureActivations: 50,
   },
 });
