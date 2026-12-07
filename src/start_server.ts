@@ -133,7 +133,6 @@ function startMorcusServer(): Promise<http.Server> {
   const telemetry: Promise<TelemetryLogger> = createServerTelemetryLogger({
     source: envVar("DB_SOURCE"),
     consoleTelemetry: process.env.CONSOLE_TELEMETRY === "yes",
-    mongodbUri: process.env.MONGODB_URI,
     storageUri: process.env.TELEMETRY_STORAGE_URI,
     spoolMaxMbRaw: process.env.TELEMETRY_SPOOL_MAX_MB,
     log,

@@ -97,7 +97,6 @@
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
     "mdn-data": "^2.27.1",
-    "mongodb": "6.5",
     "node-cleanup": "^2.1.2",
     "on-headers": "~1.1.0",
     "parse5": "^7.3.0",

@@ -27,10 +27,6 @@ export const EXPECTED_IMAGES: Readonly<Record<HelperImageName, ExpectedImage>> =
       files: ["Dockerfile", "__init__.py", "latincy_server.py"],
       tag: "tree-715469217e9a37f4d4a24159b8f602c54a98d659",
     },
-    "morcus-pruner": {
-      files: ["Dockerfile", "pruner.js"],
-      tag: "tree-fdd2399d21aaaac7cf22d99ee3adb1cbc4fad022",
-    },
     "morcus-watchtower": {
       files: ["Dockerfile"],
       tag: "tree-14d4a15e15cf0e3bb6c18cd7417141ae61634e45",

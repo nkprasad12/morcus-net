@@ -813,11 +813,6 @@ export async function runTelemetryCli(args: {
   readonly action: string;
   readonly source?: string;
   readonly sql?: string;
-  readonly archives?: string;
-  readonly mongo?: string;
-  readonly storageUri?: string;
-  readonly dryRun?: boolean;
-  readonly force?: boolean;
 }): Promise<boolean> {
   try {
     if (args.action === "sync") {
@@ -845,24 +840,6 @@ export async function runTelemetryCli(args: {
     }
     if (args.action === "check") {
       return checkTelemetry();
-    }
-    if (args.action === "backfill") {
-      const { runTelemetryBackfill } = await import(
-        "@/scripts/telemetry/backfill"
-      );
-      const res = await runTelemetryBackfill({
-        archivesDir: args.archives || undefined,
-        mongoUri: args.mongo || undefined,
-        storageUri: args.storageUri || undefined,
-        dryRun: Boolean(args.dryRun),
-        force: Boolean(args.force),
-      });
-      console.log(
-        `[telemetry backfill] Complete: ${res.partitions.length} partition(s), ` +
-          `${res.uniqueDocsAfterDedup} unique doc(s), ` +
-          `${res.skippedPostCutoff} post-cutoff, ${res.skippedBadSource} invalid-source.`
-      );
-      return true;
     }
     console.error(`Unknown telemetry action '${args.action}'.`);
     return false;

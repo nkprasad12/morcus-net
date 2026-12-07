@@ -14,8 +14,8 @@ updates:
           - "*"
 
   # Group all tracked Docker base bumps into a single semiannual PR:
-  # - / and /src/devops/pruner pin the same `node` base by digest (see the
-  #   comment at the top of /Dockerfile and `images.test.ts`).
+  # - / pins the `node` base by digest (see the comment at the top of
+  #   /Dockerfile and `images.test.ts`).
   # - /src/devops/reverse_proxy pins `nginx` by digest. We stay on nginx Stable
   #   (even minor versions), so the odd (Mainline) minors are ignored below;
   #   add the next one when a new Stable branches (`images.test.ts` enforces
@@ -28,7 +28,6 @@ updates:
   - package-ecosystem: docker
     directories:
       - /
-      - /src/devops/pruner
       - /src/devops/reverse_proxy
     target-branch: dev
     schedule:

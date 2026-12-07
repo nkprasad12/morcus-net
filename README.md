@@ -159,7 +159,7 @@ in your hosts file:
 The helper images that run alongside the server (listed in `src/scripts/helper_images/images.ts`) are built (`linux/amd64`) and smoke-tested automatically in CI (`build-helper-images` in `.github/workflows/ci-workflow.yaml`).
 
 - **Tags**: each image is tagged `:tree-<hash>`, a hash of exactly the files in its Docker build context plus the shared `docker build` step (`src/scripts/helper_images/build.ts`). Editing anything else (smoke tests, docs, tests next to the image, other images) doesn't change the tag, so CI skips the build and nothing is redeployed.
-- **Explicit changes**: each image's context files and tag are checked in to `src/scripts/helper_images/expected_tags.ts`. If an image's context changes, CI and the unit tests fail and print the new values; updating that file is the explicit decision to change (and redeploy) the image. Note that `morcus-pruner`'s context is an esbuild bundle, so a version bump of `mongodb`, `bson` or `esbuild` (e.g. from Dependabot) changes its tag too and needs the same update.
+- **Explicit changes**: each image's context files and tag are checked in to `src/scripts/helper_images/expected_tags.ts`. If an image's context changes, CI and the unit tests fail and print the new values; updating that file is the explicit decision to change (and redeploy) the image.
 - **Testing**: a `:tested-<hash>` tag records that the image passed its current smoke test. If only a smoke test changes, CI re-tests the existing image instead of rebuilding it.
 - **Promotion**: when `main` is updated, `.github/workflows/promote-image.yaml` points `:latest` at each image's tree tag (backing up the old `:latest` to `:previous`), but only once its `:tested-` tag exists. Watchtower then redeploys images whose `:latest` changed. Pushes to `dev` run `promote --dry-run`, which reports which images the next `main` release would redeploy.
 - **Upgrading Watchtower**: `morcus-watchtower` is upstream's published image, pinned by digest in `src/devops/watchtower/Dockerfile`; the steps to upgrade it are in that file.
@@ -264,7 +264,7 @@ The following should be done at regular intervals:
   - Update the version.
 - Update the `node` version (currently: `26`). Due _before_ it goes EOL in `2029/04`.
   - Move to the newest Active LTS major. Dependabot bumps the base images, but check that the new major is Active LTS before merging.
-  - Update `.nvmrc` (CI and `set_up_or_update.sh` read it) and the digest-pinned `node` base in `Dockerfile` and `src/devops/pruner/Dockerfile`, then the `morcus-pruner` tag in `src/scripts/helper_images/expected_tags.ts`.
+  - Update `.nvmrc` (CI and `set_up_or_update.sh` read it) and the digest-pinned `node` base in `Dockerfile`.
   - `src/scripts/helper_images/images.test.ts` checks that these agree and prints what to change.
 - Update the `nginx` version (currently: `1.30.x`, nginx Stable). Due _before_ it goes EOL in `2027/04`ish, when `1.32` (the next Stable) is out.
   - Update the `nginx` version in `src/devops/reverse_proxy/Dockerfile`, and the `morcus-proxy` tag in `src/scripts/helper_images/expected_tags.ts`. CI builds and promotes `morcus-proxy` automatically.

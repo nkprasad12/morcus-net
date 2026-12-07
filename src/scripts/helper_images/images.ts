@@ -10,10 +10,8 @@
  */
 
 import { copyRepoDir } from "@/scripts/helper_images/context";
-import { preparePrunerContext } from "@/scripts/helper_images/pruner_context";
 import { smokeTestLatincy } from "@/scripts/helper_images/smoke_tests/latincy";
 import { smokeTestProxy } from "@/scripts/helper_images/smoke_tests/proxy";
-import { smokeTestPruner } from "@/scripts/helper_images/smoke_tests/pruner";
 import { smokeTestWatchtower } from "@/scripts/helper_images/smoke_tests/watchtower";
 
 const DIR = "src/scripts/helper_images";
@@ -37,11 +35,6 @@ export const HELPER_IMAGES = {
     prepareContext: (outDir) => copyRepoDir("src/py/latincy/image", outDir),
     smokeTestInputs: [`${DIR}/smoke_tests/latincy.ts`, DOCKER_HELPERS],
     smokeTest: smokeTestLatincy,
-  },
-  "morcus-pruner": {
-    prepareContext: preparePrunerContext,
-    smokeTestInputs: [`${DIR}/smoke_tests/pruner.ts`, DOCKER_HELPERS],
-    smokeTest: smokeTestPruner,
   },
   "morcus-watchtower": {
     prepareContext: (outDir) => copyRepoDir("src/devops/watchtower", outDir),

@@ -21,7 +21,6 @@ describe("helper images", () => {
   test("isHelperImageName recognizes supported helper images", () => {
     expect(isHelperImageName("morcus-proxy")).toBe(true);
     expect(isHelperImageName("morcus-latincy")).toBe(true);
-    expect(isHelperImageName("morcus-pruner")).toBe(true);
     expect(isHelperImageName("morcus-watchtower")).toBe(true);
     expect(isHelperImageName("unknown-image")).toBe(false);
     expect(ALL_HELPER_IMAGE_NAMES).toEqual(Object.keys(HELPER_IMAGES));
@@ -85,17 +84,14 @@ describe("helper images", () => {
         : undefined;
     }
 
-    test("Dockerfile, pruner Dockerfile, .nvmrc, workflows, and package.json agree on Node versions", () => {
+    test("Dockerfile, .nvmrc, workflows, and package.json agree on Node versions", () => {
       const serverRefs = parseDockerfileNodeRefs("Dockerfile");
-      const prunerRefs = parseDockerfileNodeRefs(
-        "src/devops/pruner/Dockerfile"
-      );
-      // Every stage in /Dockerfile and /src/devops/pruner/Dockerfile must pin
-      // the exact same `node:<major>-...@sha256:...` base image.
-      const uniqueRefs = new Set([...serverRefs, ...prunerRefs]);
+      // Every stage in /Dockerfile must pin the exact same
+      // `node:<major>-...@sha256:...` base image.
+      const uniqueRefs = new Set(serverRefs);
       if (uniqueRefs.size !== 1) {
         throw new Error(
-          `Dockerfile and src/devops/pruner/Dockerfile must pin the exact same Node base image, found: ${[
+          `Dockerfile stages must pin the exact same Node base image, found: ${[
             ...uniqueRefs,
           ].join(", ")}`
         );
@@ -113,9 +109,9 @@ describe("helper images", () => {
       if (nvmrc !== String(dockerMajor)) {
         throw new Error(
           [
-            `Node major version mismatch between Dockerfiles and .nvmrc:`,
-            `  Dockerfile / pruner Dockerfile: ${nodeRef}`,
-            `  .nvmrc:                         ${JSON.stringify(
+            `Node major version mismatch between Dockerfile and .nvmrc:`,
+            `  Dockerfile: ${nodeRef}`,
+            `  .nvmrc:     ${JSON.stringify(
               nvmrc
             )} (expected "${dockerMajor}")`,
             `When Dependabot bumps the Node major version, verify the new major is Active LTS and update .nvmrc to match.`,

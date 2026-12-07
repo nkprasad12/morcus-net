@@ -223,7 +223,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        name: [morcus-proxy, morcus-latincy, morcus-pruner, morcus-watchtower]
+        name: [morcus-proxy, morcus-latincy, morcus-watchtower]
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

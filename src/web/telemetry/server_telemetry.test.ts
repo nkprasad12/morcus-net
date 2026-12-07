@@ -8,7 +8,7 @@ import {
   flushAndTeardownTelemetry,
   logTelemetryError,
 } from "@/web/telemetry/server_telemetry";
-import { TeeLogger } from "@/web/telemetry/tee_logger";
+import { S3TelemetrySink } from "@/web/telemetry/s3_sink";
 import { TelemetryLogger } from "@/web/telemetry/telemetry";
 
 describe("server_telemetry wiring & shutdown", () => {
@@ -66,27 +66,9 @@ describe("server_telemetry wiring & shutdown", () => {
     }
   });
 
-  it("creates TeeLogger when both Mongo and S3 are configured", async () => {
+  it("creates S3TelemetrySink when storageUri is configured", async () => {
     const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
-    const fakeMongo: TelemetryLogger = {
-      logApiCall: async () => {},
-      logServerHealth: async () => {},
-      teardown: async () => {},
-    };
     try {
-      const logger = await createServerTelemetryLogger({
-        source: "prod",
-        mongodbUri: "mongodb://localhost:27017/test",
-        storageUri: "http://k:s@127.0.0.1:9999/bucket",
-        spoolRoot: tmpDir,
-        requireMount: false,
-        createMongo: async () => fakeMongo,
-        log: () => {},
-      });
-      expect(logger).toBeInstanceOf(TeeLogger);
-      await logger.teardown();
-
-      // S3-only is also wrapped in TeeLogger so teardown timeout applies.
       const s3Only = await createServerTelemetryLogger({
         source: "prod",
         storageUri: "http://k:s@127.0.0.1:9999/bucket",
@@ -94,16 +76,15 @@ describe("server_telemetry wiring & shutdown", () => {
         requireMount: false,
         log: () => {},
       });
-      expect(s3Only).toBeInstanceOf(TeeLogger);
+      expect(s3Only).toBeInstanceOf(S3TelemetrySink);
       await s3Only.teardown();
     } finally {
       logSpy.mockRestore();
     }
   });
 
-  it("bounds teardown for single Mongo backend and sanitizes non-Error values in logTelemetryError", async () => {
+  it("bounds teardown in flushAndTeardownTelemetry and sanitizes non-Error values in logTelemetryError", async () => {
     const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.useFakeTimers();
     try {
       logTelemetryError(
         "failed on https://user:secretToken@acct.r2.cloudflarestorage.com/bucket"
@@ -114,33 +95,16 @@ describe("server_telemetry wiring & shutdown", () => {
         "https://<redacted>@acct.r2.cloudflarestorage.com"
       );
 
-      const hangingMongo: TelemetryLogger = {
+      const hangingLogger: TelemetryLogger = {
         logApiCall: async () => {},
         logServerHealth: async () => {},
         teardown: () => new Promise<void>(() => {}),
       };
-      const logger = await createServerTelemetryLogger({
-        source: "prod",
-        mongodbUri: "mongodb://localhost:27017/test",
-        createMongo: async () => hangingMongo,
-        log: () => {},
-      });
-      expect(logger).toBeInstanceOf(TeeLogger);
-
-      let settled = false;
-      const teardownPromise = logger.teardown().then(() => {
-        settled = true;
-      });
-      jest.advanceTimersByTime(4_999);
-      for (let i = 0; i < 10; i++) {
-        await Promise.resolve();
-      }
-      expect(settled).toBe(false);
-      jest.advanceTimersByTime(1);
-      await teardownPromise;
-      expect(settled).toBe(true);
+      await flushAndTeardownTelemetry(Promise.resolve(hangingLogger), 20);
+      expect(errSpy.mock.calls.flat().join(" ")).toContain(
+        "telemetry teardown timed out after 20ms"
+      );
     } finally {
-      jest.useRealTimers();
       errSpy.mockRestore();
     }
   });

@@ -22,8 +22,6 @@ import {
   TelemetrySpool,
   validateTelemetrySource,
 } from "@/web/telemetry/spool";
-import { TeeLogger } from "@/web/telemetry/tee_logger";
-import type { TelemetryLogger } from "@/web/telemetry/telemetry";
 import { drainTelemetrySpool } from "@/web/telemetry/telemetry_drain";
 import { TelemetryUploader } from "@/web/telemetry/uploader";
 import { S3Client } from "@/common/s3";
@@ -592,14 +590,14 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
     });
   });
 
-  describe("S3TelemetrySink & TeeLogger & telemetry-drain", () => {
+  describe("S3TelemetrySink & telemetry-drain", () => {
     const savedCommit = process.env.COMMIT_ID;
     afterEach(() => {
       if (savedCommit === undefined) delete process.env.COMMIT_ID;
       else process.env.COMMIT_ID = savedCommit;
     });
 
-    it("stamps build, bootId, spool gauges, traffic counters, and matches Mongo via TeeLogger", async () => {
+    it("stamps build, bootId, spool gauges, and traffic counters on uploaded rows", async () => {
       process.env.COMMIT_ID = "commit123";
       const s3Sink = await S3TelemetrySink.create({
         s3Config: parseTelemetryStorageUri(storageUri)!,
@@ -610,43 +608,28 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
         disableBackgroundTimers: true,
       });
 
-      const mongoCalls: unknown[] = [];
-      const mongoHealths: unknown[] = [];
-      const fakeMongo: TelemetryLogger = {
-        logApiCall: async (d, opts) => {
-          mongoCalls.push({ ...d, timestamp: opts?.timestamp });
+      const ts1 = 1_763_337_600_000;
+      const ts2 = 1_763_337_610_000;
+      await s3Sink.logApiCall(
+        {
+          name: "/dicts",
+          status: 200,
+          latencyMs: 12,
+          userAgent: "Mozilla/5.0 Chrome/128.0.0.0",
         },
-        logServerHealth: async (d, opts) => {
-          mongoHealths.push({ ...d, timestamp: opts?.timestamp });
+        { timestamp: ts1 }
+      );
+      await s3Sink.logApiCall(
+        {
+          name: "POST /macronizer",
+          status: 200,
+          latencyMs: 40,
+          userAgent: "Googlebot/2.1",
         },
-        teardown: async () => {},
-      };
-
-      const tee = new TeeLogger([
-        { name: "mongo", logger: fakeMongo, teardownTimeoutMs: 100 },
-        { name: "s3", logger: s3Sink, teardownTimeoutMs: 5_000 },
-      ]);
-
-      await tee.logApiCall({
-        name: "/dicts",
-        status: 200,
-        latencyMs: 12,
-        userAgent: "Mozilla/5.0 Chrome/128.0.0.0",
-      });
-      await tee.logApiCall({
-        name: "POST /macronizer",
-        status: 200,
-        latencyMs: 40,
-        userAgent: "Googlebot/2.1",
-      });
-      await tee.logServerHealth(makeMemUsage());
-      await tee.teardown();
-
-      // Both human and bot calls passed to mongo with the exact same timestamp
-      expect(mongoCalls).toHaveLength(2);
-      expect(mongoHealths).toHaveLength(1);
-      const mongoHealthTs = (mongoHealths[0] as { timestamp: number })
-        .timestamp;
+        { timestamp: ts1 }
+      );
+      await s3Sink.logServerHealth(makeMemUsage(), { timestamp: ts2 });
+      await s3Sink.teardown();
 
       // Verify uploaded S3 objects
       const keys = [...objects.keys()];
@@ -663,7 +646,7 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
         latencyMs: 12,
         source: "prod",
         build: "commit123",
-        timestamp: (mongoCalls[0] as { timestamp: number }).timestamp,
+        timestamp: ts1,
       });
 
       const healthRow = JSON.parse(
@@ -674,7 +657,7 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
         bootId: "bootXYZ",
         build: "commit123",
         source: "prod",
-        timestamp: mongoHealthTs,
+        timestamp: ts2,
         humanRequests: 1,
         humanLatencyMs: 12,
         botRequests: 1,
@@ -688,39 +671,6 @@ describe("Telemetry v2 S3 sink, spool, uploader, tee, drain", () => {
         droppedRows: 0,
         corruptLines: 0,
       });
-    });
-
-    it("teardown bounds slow backends independently", async () => {
-      let s3Closed = false;
-      const slowMongo: TelemetryLogger = {
-        logApiCall: async () => {},
-        logServerHealth: async () => {},
-        teardown: () => new Promise(() => {}), // hangs forever
-      };
-      const fastS3: TelemetryLogger = {
-        logApiCall: async () => {},
-        logServerHealth: async () => {},
-        teardown: async () => {
-          s3Closed = true;
-        },
-      };
-      const tee = new TeeLogger([
-        { name: "mongo", logger: slowMongo, teardownTimeoutMs: 50 },
-        { name: "s3", logger: fastS3, teardownTimeoutMs: 500 },
-      ]);
-      const errorSpy = jest
-        .spyOn(console, "error")
-        .mockImplementation(() => {});
-      try {
-        await tee.teardown();
-        expect(s3Closed).toBe(true);
-        expect(errorSpy).toHaveBeenCalledWith(
-          "[TeeLogger:mongo] teardown error:",
-          expect.any(Error)
-        );
-      } finally {
-        errorSpy.mockRestore();
-      }
     });
 
     it("drainTelemetrySpool uploads closed and stale-lease files across sources and respects --force", async () => {
