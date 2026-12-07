@@ -47,7 +47,7 @@ describe("experimental_texts.server", () => {
     );
     expect(html).not.toContain("experimental-texts-notice-dot");
     expect(html).toContain(
-      'placeholder="Search by author or work (e.g. Ambrosius, Augustine, Epistulae)..."'
+      'placeholder="Filter by author or work (e.g. Ambrosius, Augustine, Epistulae)..."'
     );
     expect(html).toContain(
       '<meta name="description" content="Browse experimental Latin texts from various corpora.">'

@@ -4,8 +4,8 @@ describe("renderDictLandingHtml", () => {
   test("renders default landing state when called with no arguments", () => {
     const html = renderDictLandingHtml();
     expect(html).toContain("landing-container");
-    expect(html).toContain("All Dictionaries");
-    expect(html).toContain("Understanding the Markup");
+    expect(html).toContain("All dictionaries");
+    expect(html).toContain("Understanding the markup");
     expect(html).toContain(
       "Welcome to the dictionary. You can search Latin headwords and inflected forms, and words in English and German."
     );

@@ -106,7 +106,7 @@ export function renderDictLandingHtml(
       <div class="landing-grid">
         <section class="landing-card">
           <header class="landing-card-header">
-            <h3 class="landing-card-title">All Dictionaries</h3>
+            <h3 class="landing-card-title">All dictionaries</h3>
           </header>
           <div class="landing-card-body">
             <div class="dict-sections">
@@ -133,7 +133,7 @@ export function renderDictLandingHtml(
 
         <section class="landing-card">
           <header class="landing-card-header">
-            <h3 class="landing-card-title">Understanding the Markup</h3>
+            <h3 class="landing-card-title">Understanding the markup</h3>
           </header>
           <div class="landing-card-body">
             <p class="landing-card-desc">

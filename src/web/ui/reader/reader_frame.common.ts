@@ -297,7 +297,7 @@ export function renderReaderSettingsPopoverHtml(
       <div class="settings-group">
         <h3 class="settings-group-title">Side Panel</h3>
         <div class="settings-row">
-          <span class="settings-label">Text Size<span class="settings-hint">Relative to your text size</span></span>
+          <span class="settings-label">Text size<span class="settings-hint">Relative to your text size</span></span>
           <div class="stepper">
             <button type="button" class="stepper-btn" id="dict-size-dec" aria-label="Decrease side panel text size">A&minus;</button>
             <span class="stepper-val" id="dict-size-label">${DEFAULT_PANEL_SCALE}%</span>
@@ -311,7 +311,7 @@ export function renderReaderSettingsPopoverHtml(
         ${raw(macraToggle)}
 
         <label class="settings-toggle-row">
-          <span class="settings-label">Show Section Numbers (&sect;)</span>
+          <span class="settings-label">Show section numbers (&sect;)</span>
           <input type="checkbox" id="toggle-gutter" class="toggle-checkbox" checked>
         </label>
       </div>
@@ -327,7 +327,7 @@ export function renderReaderSettingsPopoverHtml(
     </div>
 
     <div class="settings-popover-footer">
-      <button type="button" class="btn btn-secondary settings-reset-btn" id="reader-settings-reset-btn">Reset Defaults</button>
+      <button type="button" class="btn btn-secondary settings-reset-btn" id="reader-settings-reset-btn">Reset to defaults</button>
     </div>
   </dialog>
 </morcus-reader-settings>`;

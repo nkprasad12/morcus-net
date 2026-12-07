@@ -236,8 +236,8 @@ describe("dict_ssr", () => {
   test("renderDictResultsHtml handles empty query with landing view", () => {
     const html = renderDictResultsHtml("");
     expect(html).toContain("landing-container");
-    expect(html).toContain("Understanding the Markup");
-    expect(html).toContain("All Dictionaries");
+    expect(html).toContain("Understanding the markup");
+    expect(html).toContain("All dictionaries");
     expect(html).toContain(
       "Entries highlight grammar, citations, and sections"
     );

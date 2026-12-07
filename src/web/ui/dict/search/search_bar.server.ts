@@ -294,7 +294,7 @@ function renderSettingsDialog(input: SettingsDialogInput): string {
       <div class="settings-divider" role="separator"></div>
 
       <div class="settings-inflected-section">
-        <div class="settings-section-title">Search Scope</div>
+        <div class="settings-section-title">Search scope</div>
         ${input.isGuest ? "" : hiddenInput("o", "0")}
         <label class="dict-item" title="Search conjugated verbs and declined nouns/adjectives">
           <input
@@ -353,7 +353,7 @@ function renderSettingsDialog(input: SettingsDialogInput): string {
           ? `<p class="settings-guest-note">Using this link's settings (read-only). ${input.returnLinkHtml} to change them.</p>`
           : ""
       }
-      <div class="settings-section-title">Enabled Dictionaries</div>
+      <div class="settings-section-title">Enabled dictionaries</div>
       ${savedSetsListHtml}
       <div class="dict-list">
         ${dictItemsHtml}

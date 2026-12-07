@@ -210,7 +210,7 @@ export function renderExperimentalTextsCatalogContentHtml(
             <input type="search"
                    id="experimental-texts-search-input"
                    class="input experimental-texts-search-input"
-                   placeholder="Search by author or work (e.g. Ambrosius, Augustine, Epistulae)..."
+                   placeholder="Filter by author or work (e.g. Ambrosius, Augustine, Epistulae)..."
                    aria-label="Search Experimental Texts"
                    autocomplete="off"
                    enterkeyhint="search">
@@ -237,8 +237,8 @@ export function renderExperimentalTextsCatalogContentHtml(
         </div>
       </header>
       <div id="experimental-texts-empty-state" class="empty-state experimental-texts-empty-state" hidden>
-        <p class="empty-state-title">No Experimental Texts match your filter</p>
-        <p class="empty-state-desc">Try clearing your search query or choosing a different source or period filter.</p>
+        <p class="empty-state-title">No experimental texts match your filter</p>
+        <p class="empty-state-desc">Clear your search query or change the filter.</p>
       </div>
       <main class="experimental-texts-main" id="experimental-texts-main" data-js-only>
         <div class="experimental-texts-groups">
