@@ -84,7 +84,7 @@ test.describe("UI V2 Visual Regression Suite", () => {
   // 9. Corpus Landing View
   v2VisualScenario("corpus-landing", {
     path: "/corpus",
-    waitFor: ".corpus-welcome-card",
+    waitFor: ".corpus-welcome",
   });
 
   // 10. Corpus Search Results View (Roma: multi-work results with marks and pager)

@@ -162,18 +162,12 @@ function renderResultsBody(view: CorpusSearchView): SafeHtml {
   const outcome = view.outcome;
   switch (outcome.kind) {
     case "landing":
-      return html`<div class="corpus-welcome-card">
-          <div class="corpus-welcome-title">
-            About the classical corpus search engine
-          </div>
-          <p class="corpus-welcome-detail">
-            Search across classical Latin literature for exact words (e.g.
-            <code>amoris</code>), inflected grammatical forms
-            (<code>@case:genitive</code>), proximity constraints
-            (<code>~3</code>), or author scopes (<code>#Caesar</code>). Explore
-            the interactive syntax guide below or tap any sample query to start.
-          </p>
-        </div>
+      return html`<p class="corpus-welcome">
+          Search classical Latin literature by exact word (<code>amoris</code>),
+          inflection (<code>@case:genitive</code>), proximity (<code>~3</code>),
+          or author (<code>#Caesar</code>). Try an example below or enter a
+          query to start.
+        </p>
         ${raw(renderCorpusHelp())}`;
     case "error":
       return html`<div class="corpus-error" role="alert">

@@ -74,7 +74,7 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     combine: html`Combine with <strong>and</strong> / <strong>or</strong>:
       <code>(@c:gen and @l:amo)</code>`,
     refHref: `${CORPUS_REFERENCE_PATH}#inflections`,
-    refLabel: "All inflection @categories & values →",
+    refLabel: "All inflection @categories & values",
   },
   {
     title: "Proximity & distance",
@@ -99,7 +99,7 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
       },
     ],
     refHref: `${CORPUS_REFERENCE_PATH}#proximity`,
-    refLabel: "Proximity & span rules →",
+    refLabel: "Proximity & span rules",
   },
   {
     title: "Author & work scope",
@@ -121,7 +121,7 @@ const GUIDE_SECTIONS: readonly GuideSection[] = [
     ],
     note: "Author and work filters go at the start of the query.",
     refHref: `${CORPUS_REFERENCE_PATH}#authors`,
-    refLabel: "Browse all authors & works →",
+    refLabel: "Browse all authors & works",
   },
 ];
 
@@ -271,7 +271,7 @@ function renderGuideInner(): SafeHtml {
       <div class="desktop-guide-grid">${desktopColumns()}</div>
       <div class="guide-examples-section">
         <div class="guide-examples-title">
-          Query Examples
+          Query examples
           <span class="guide-examples-subtitle"
             >(click to test in search bar)</span
           >
@@ -282,7 +282,7 @@ function renderGuideInner(): SafeHtml {
               <tr>
                 <th>Query</th>
                 <th>Description</th>
-                <th>Sample Matches</th>
+                <th>Sample matches</th>
               </tr>
             </thead>
             <tbody>
@@ -313,7 +313,7 @@ function renderGuideInner(): SafeHtml {
 
     <div class="guide-footer">
       <a href="${CORPUS_REFERENCE_PATH}" class="guide-ref-link"
-        >Full search reference &rarr;</a
+        >Full search reference</a
       >
     </div>
   </div>`;
@@ -327,19 +327,10 @@ export function renderCorpusHelp(): SafeHtml {
     <summary class="guide-summary">
       <div class="guide-summary-left">
         <span class="guide-title">How to write queries</span>
-        <span class="guide-syntax-badge">Syntax Guide</span>
       </div>
       <span class="guide-summary-right">
-        <span class="guide-action-desktop">
-          <span class="help-action-closed"
-            >Show syntax guide &amp; examples</span
-          >
-          <span class="help-action-open">Hide syntax guide</span>
-        </span>
-        <span class="guide-action-mobile">
-          <span class="help-action-closed">Show guide</span>
-          <span class="help-action-open">Hide guide</span>
-        </span>
+        <span class="help-action-closed">Show</span>
+        <span class="help-action-open">Hide</span>
         ${raw(chevron("guide-chevron", "down"))}
       </span>
     </summary>

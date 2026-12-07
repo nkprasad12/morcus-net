@@ -1372,7 +1372,7 @@ test.describe("UI V2 corpus", () => {
     const page = await context.newPage();
 
     await page.goto("/corpus");
-    await expect(page.locator(".corpus-welcome-card")).toBeVisible();
+    await expect(page.locator(".corpus-welcome")).toBeVisible();
     await expect(page.locator("details.corpus-help")).toHaveAttribute(
       "open",
       ""

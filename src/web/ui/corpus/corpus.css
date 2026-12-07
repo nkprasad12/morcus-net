@@ -109,7 +109,7 @@
 }
 
 .corpus-inflection-body code,
-.corpus-welcome-detail code,
+.corpus-welcome code,
 .guide-col-list code {
   padding: 0.1rem 0.3rem;
   border-radius: var(--radius-xs);
@@ -130,6 +130,14 @@
   border-radius: var(--radius-lg);
   overflow: hidden;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+details.corpus-help-card {
+  background-color: transparent;
+  border: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .guide-summary,
@@ -156,12 +164,12 @@
 }
 
 .guide-summary {
-  padding: var(--space-3) var(--space-5);
+  padding: var(--space-4) 0 var(--space-3);
   font-weight: normal;
 }
 
-.guide-summary:hover {
-  background-color: var(--tag-bg);
+.guide-summary:hover .guide-summary-right {
+  color: var(--text);
 }
 
 .guide-summary-left,
@@ -174,8 +182,7 @@
 
 .guide-title,
 .guide-col-title,
-.guide-examples-title,
-.corpus-welcome-title {
+.guide-examples-title {
   font-weight: normal;
   color: var(--text);
 }
@@ -183,17 +190,6 @@
 .guide-title {
   font-size: 0.875rem;
   white-space: nowrap;
-}
-
-.guide-syntax-badge {
-  font-size: 0.65rem;
-  padding: 0.1rem 0.375rem;
-  border-radius: var(--radius-sm);
-  background-color: var(--tag-bg);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-  font-family: var(--font-mono, monospace);
-  flex-shrink: 0;
 }
 
 .guide-summary-right {
@@ -236,6 +232,12 @@
   padding: var(--space-4) var(--space-5);
   font-size: 0.75rem;
   background-color: var(--bg);
+}
+
+details.corpus-help-card > .guide-inner {
+  border-top: 0;
+  padding: var(--space-2) 0 0;
+  background-color: transparent;
 }
 
 /* Desktop 3-Column Split */
@@ -315,9 +317,8 @@
 }
 
 .guide-footer {
-  border-top: 1px solid var(--border);
   padding-top: var(--space-3);
-  margin-top: var(--space-3);
+  margin-top: var(--space-1);
   font-size: 0.7rem;
   text-align: right;
 }
@@ -450,22 +451,16 @@
 }
 
 /* Responsive toggle between Desktop 3-Col & Mobile Subaccordions */
-.mobile-guide-container,
-.guide-action-mobile {
+.mobile-guide-container {
   display: none;
 }
 
 @media (width <= 640px) {
-  .desktop-guide-view,
-  .guide-syntax-badge,
-  .guide-action-desktop {
+  .desktop-guide-view {
     display: none;
   }
   .mobile-guide-container {
     display: block;
-  }
-  .guide-action-mobile {
-    display: inline;
   }
 }
 
@@ -537,23 +532,12 @@
   font-weight: 700;
 }
 
-/* --- Welcome Card -------------------------------------------------------- */
-.corpus-welcome-card {
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background-color: var(--input-bg);
-  font-size: 0.8rem;
+/* --- Welcome Intro ------------------------------------------------------- */
+.corpus-welcome {
+  margin: var(--space-2) 0 var(--space-5);
+  font-size: 0.9rem;
   color: var(--text-muted);
   line-height: 1.5;
-  margin-bottom: var(--space-4);
-}
-.corpus-welcome-title {
-  font-size: 0.875rem;
-  margin-bottom: var(--space-2);
-}
-.corpus-welcome-detail {
-  margin: 0;
 }
 
 /* --- Results ------------------------------------------------------------- */

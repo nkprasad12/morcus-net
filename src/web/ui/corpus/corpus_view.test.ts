@@ -72,8 +72,8 @@ describe("corpus page", () => {
     expect(doc.querySelector("details.corpus-help")?.hasAttribute("open")).toBe(
       true
     );
-    expect(text(doc, ".corpus-welcome-card")).toContain(
-      "About the classical corpus search engine"
+    expect(text(doc, ".corpus-welcome")).toContain(
+      "Search classical Latin literature"
     );
     expect(doc.querySelector(".corpus-result")).toBeNull();
     expect(doc.querySelector(".corpus-next")).toBeNull();
