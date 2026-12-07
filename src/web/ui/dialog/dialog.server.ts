@@ -133,8 +133,7 @@ export function renderReportIssueDialog(
         })
       )}
       <div class="report-notice-text">
-        <strong>This report will be visible to the general public</strong> on
-        our GitHub issue tracker. Please do not submit private or sensitive
+        <strong>Reports are public</strong> - please don't include private
         information.
       </div>
     </div>
@@ -149,7 +148,7 @@ export function renderReportIssueDialog(
           class="textarea report-textarea"
           rows="5"
           required
-          placeholder="Describe what you noticed or would like to suggest...">
+          placeholder="What went wrong, or what would you like to see?">
 ${defaultText}</textarea
         >
       </div>
@@ -166,7 +165,7 @@ ${defaultText}</textarea
           value="${defaultReporter}"
           autocomplete="name" />
         <span class="form-hint"
-          >Only needed if you want updates or clarification on GitHub.</span
+          >Lets us follow up with questions or updates.</span
         >
       </div>
       <div class="report-status" aria-live="polite"></div>

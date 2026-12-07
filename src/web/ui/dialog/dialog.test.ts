@@ -97,9 +97,7 @@ describe("dialog server utilities", () => {
       expect(html).toContain('id="report-issue-dialog"');
       expect(html).toContain('class="dialog report-dialog"');
       expect(html).toContain("Issues / Feedback");
-      expect(html).toContain(
-        "This report will be visible to the general public"
-      );
+      expect(html).toContain("Reports are public");
       expect(html).toContain('form class="report-form"');
       expect(html).toContain('name="reportText"');
       expect(html).toContain('name="reporter"');
