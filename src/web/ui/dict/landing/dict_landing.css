@@ -57,6 +57,10 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: var(--space-9);
+  align-items: stretch;
+}
+
+.landing-grid:has(.legend-details[open]) {
   align-items: start;
 }
 
@@ -67,6 +71,12 @@
   border: none;
   padding: 0;
   box-shadow: none;
+}
+
+.landing-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 .landing-card-header {
@@ -192,12 +202,17 @@
   line-height: 1.35;
 }
 
+.dict-sections,
+.legend-details {
+  margin-bottom: var(--space-6);
+}
+
 .legend-settings-tip,
 .card-settings-note {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-top: var(--space-6);
+  margin-top: auto;
   padding-top: var(--space-4);
   border-top: 1px dashed var(--border);
   font-size: 0.8rem;
@@ -319,9 +334,9 @@
     margin-bottom: var(--space-3);
     font-size: 0.88rem;
   }
-  .card-settings-note,
-  .legend-settings-tip {
-    margin-top: var(--space-4);
+  .dict-sections,
+  .legend-details {
+    margin-bottom: var(--space-4);
   }
   .legend-list li {
     grid-template-columns: 80px 1fr;
