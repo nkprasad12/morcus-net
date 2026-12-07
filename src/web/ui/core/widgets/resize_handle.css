@@ -5,10 +5,9 @@
  * shared class next to their own (`.reader-splitter`, `.page-handle`) and
  * keep only sizing and positioning in their files, so every dragger looks
  * the same:
- *   rest:        faint dotted line (0.3), grip at 0.55
- *   hover/focus: dotted --primary line at half strength, grip slightly
- *                stronger with a neutral border
- *   dragging:    solid --primary line, green grip border
+ *   rest:        faded 1px hairline (0.22), grip hidden (0)
+ *   hover/focus: solid 2px --primary line (0.55), grip appears (0.85)
+ *   dragging:    solid 2px --primary-fill line (1), green grip border (1)
  *
  * Imported before the owners' stylesheets so they can override `display`
  * (e.g. the reader splitter is hidden on mobile).
@@ -23,31 +22,35 @@
 }
 
 .resize-handle::before {
-  --resize-line: var(--border-strong);
-
   content: "";
   align-self: stretch;
-  width: 2px;
-  background: repeating-linear-gradient(
+  width: 1px;
+  background: var(--border-strong);
+  opacity: 0.22;
+  mask-image: linear-gradient(
     to bottom,
-    var(--resize-line) 0 2px,
-    transparent 2px 6px
+    transparent,
+    #000 12%,
+    #000 88%,
+    transparent
   );
-  opacity: 0.3;
   transition: opacity 0.15s ease;
 }
 
 .resize-handle:hover::before,
 .resize-handle:focus-visible::before {
-  --resize-line: var(--primary);
-
-  opacity: 0.5;
+  width: 2px;
+  background: var(--primary);
+  opacity: 0.55;
+  mask-image: none;
 }
 
-/* Solid and full strength only while actually dragging. */
+/* Full strength only while actually dragging. */
 .resize-handle.is-resizing::before {
+  width: 2px;
   background: var(--primary-fill);
   opacity: 1;
+  mask-image: none;
 }
 
 .resize-grip {
@@ -64,7 +67,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.55;
+  opacity: 0;
   transition: opacity 0.15s ease, border-color 0.15s ease;
 }
 
