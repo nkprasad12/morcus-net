@@ -414,6 +414,6 @@ function renderSettingsDialog(input: SettingsDialogInput): string {
       method: "GET",
     },
     bodyHtml,
-    customClass: "dict-settings-dialog",
+    customClass: "settings-modal dict-settings-dialog",
   })}</morcus-dict-settings>`;
 }

@@ -35,21 +35,6 @@ details[open] > .settings-btn {
   background-color: var(--tag-bg);
 }
 
-/* A native <details> settings popover (corpus form). */
-.settings-details {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.settings-details > summary.settings-btn {
-  list-style: none;
-}
-
-.settings-details > summary.settings-btn::-webkit-details-marker {
-  display: none;
-}
-
 .settings-glyph {
   font-family: var(--font-serif);
   font-size: 0.95rem;
@@ -124,20 +109,6 @@ morcus-reader-settings {
 .settings-reset-btn {
   font-size: 0.75rem;
   padding: var(--space-1) var(--space-3);
-}
-
-.settings-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 280px;
-  max-width: calc(100vw - 32px);
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15);
-  padding: var(--space-5);
-  z-index: var(--z-dropdown);
 }
 
 .settings-body {
@@ -296,23 +267,4 @@ morcus-reader-settings {
   margin: 0;
   width: 14px;
   height: 14px;
-}
-
-/* ==========================================================================
-   4. Settings Actions & Footers
-   ========================================================================== */
-
-.settings-noscript-actions {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border);
-  display: flex;
-  justify-content: flex-end;
-}
-
-.settings-apply-btn {
-  font-size: 0.78rem;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
 }

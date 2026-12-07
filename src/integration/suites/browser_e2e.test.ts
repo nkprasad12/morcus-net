@@ -1472,9 +1472,9 @@ test.describe("UI V2 corpus", () => {
 
     await page.goto("/corpus?q=Roma");
 
-    // Open settings tray
-    await page.locator("details.corpus-settings summary").click();
-    await expect(page.locator(".settings-popover")).toBeVisible();
+    // Open settings dialog
+    await page.locator("#corpus-settings-btn").click();
+    await expect(page.locator("#corpus-settings")).toBeVisible();
 
     // Adjust settings inputs
     await page.locator('input[name="contextLen"]').fill("30");
@@ -1482,7 +1482,7 @@ test.describe("UI V2 corpus", () => {
     await page.locator('input[name="strictMode"]').check();
 
     // Apply settings via submit button
-    await page.locator(".settings-apply-btn").click();
+    await page.locator(".corpus-settings-done").click();
 
     // Verify URL parameters updated
     await expect(page).toHaveURL(/contextLen=30/);
@@ -1503,19 +1503,19 @@ test.describe("UI V2 corpus", () => {
   }) => {
     await page.goto("/corpus?q=Roma");
 
-    // Open settings tray
-    await page.locator("details.corpus-settings summary").click();
-    await expect(page.locator(".settings-popover")).toBeVisible();
+    // Open settings dialog
+    await page.locator("#corpus-settings-btn").click();
+    await expect(page.locator("#corpus-settings")).toBeVisible();
 
     // Adjust context length
     await page.locator('input[name="contextLen"]').fill("15");
 
     // Click Apply
-    await page.locator(".settings-apply-btn").click();
+    await page.locator(".corpus-settings-done").click();
 
-    // Verify URL updated and settings popover closed
+    // Verify URL updated and settings dialog closed
     await expect(page).toHaveURL(/contextLen=15/);
-    await expect(page.locator("details.corpus-settings")).not.toHaveAttribute(
+    await expect(page.locator("#corpus-settings")).not.toHaveAttribute(
       "open",
       ""
     );

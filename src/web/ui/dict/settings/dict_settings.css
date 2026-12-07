@@ -5,20 +5,21 @@ morcus-dict-settings {
   display: contents;
 }
 
-.dict-settings-dialog {
+.settings-modal {
   width: calc(100vw - 48px);
   max-width: 480px;
   max-height: 80dvh;
 }
 
-.dict-settings-dialog > .dialog-card {
+.settings-modal > .dialog-card {
   padding: var(--space-6) var(--space-7);
 }
 
-/* No-JS (and pre-upgrade): the tray link targets #dict-settings, which opens the
-   dialog as a full-screen overlay. Done submits; Back leaves. Once upgraded, the
-   element adopts the hash (see core/nav/reveal.client.ts) and uses showModal(). */
-.dict-settings-dialog:target:not([data-upgraded] *) {
+/* No-JS (and pre-upgrade): the tray link targets #dict-settings or #corpus-settings,
+   which opens the dialog as a full-screen overlay. Done/Apply submits; Back leaves.
+   Once upgraded, the element adopts the hash (see core/nav/reveal.client.ts) and
+   uses showModal(). */
+.settings-modal:target:not([data-upgraded] *) {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
@@ -37,7 +38,7 @@ morcus-dict-settings {
   box-shadow: none;
 }
 
-.dict-settings-dialog:target:not([data-upgraded] *) > .dialog-card {
+.settings-modal:target:not([data-upgraded] *) > .dialog-card {
   width: 100%;
   max-width: 480px;
   max-height: 80dvh;
@@ -54,22 +55,23 @@ morcus-dict-settings {
   margin: 0;
 }
 
-.dict-settings-dialog .dialog-header {
+.settings-modal .dialog-header {
   gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
 
-.dict-settings-dialog .dialog-title {
+.settings-modal .dialog-title {
   font-size: 1.125rem;
 }
 
-.dict-settings-done {
+.dict-settings-done,
+.corpus-settings-done {
   padding: var(--space-2) var(--space-5);
   font-size: 0.85rem;
   flex-shrink: 0;
 }
 
-.dict-settings-dialog .dialog-body {
+.settings-modal .dialog-body {
   margin-bottom: 0;
 }
 
@@ -102,11 +104,11 @@ morcus-dict-settings {
   padding: var(--space-2) var(--space-4);
 }
 
-.dict-settings-dialog .settings-divider {
+.settings-modal .settings-divider {
   margin: var(--space-4) 0;
 }
 
-.dict-settings-dialog .settings-section-title {
+.settings-modal .settings-section-title {
   margin-bottom: var(--space-2);
 }
 

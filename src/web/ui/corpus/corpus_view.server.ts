@@ -38,11 +38,14 @@ import {
   CORPUS_SLOTS,
   type CorpusSlot,
 } from "@/web/ui/corpus/corpus_slots.common";
+import { renderDialog } from "@/web/ui/dialog/dialog.server";
 import { renderPageShell } from "@/web/ui/shell/page_shell.server";
 
 const SEARCH_PLACEHOLDER = "Enter corpus query";
 /** The query input; `<morcus-corpus-suggestions data-input>` points at it. */
 const QUERY_INPUT_ID = "corpus-q";
+const CORPUS_SETTINGS_DIALOG_ID = "corpus-settings";
+const CORPUS_SETTINGS_TRIGGER_ID = "corpus-settings-btn";
 
 // // // // // // //
 // Slots          //
@@ -240,59 +243,86 @@ function renderCorpusSlot(view: CorpusSearchView, slot: CorpusSlot): SafeHtml {
 // Page           //
 // // // // // // //
 
-function renderSettings(view: CorpusSearchView): SafeHtml {
+function renderSettingsTrigger(): SafeHtml {
+  return html`<a
+    href="#${CORPUS_SETTINGS_DIALOG_ID}"
+    id="${CORPUS_SETTINGS_TRIGGER_ID}"
+    class="settings-btn"
+    role="button"
+    aria-haspopup="dialog"
+    aria-controls="${CORPUS_SETTINGS_DIALOG_ID}"
+    aria-expanded="false"
+    aria-label="Corpus query settings"
+    title="Corpus query settings">
+    ${raw(renderIconSvg("tune"))}
+  </a>`;
+}
+
+function renderSettingsDialog(view: CorpusSearchView): SafeHtml {
   const { contextLen, pageSize, strictMode } = view.params;
-  return html`<details class="settings-details corpus-settings">
-    <summary
-      class="settings-btn"
-      aria-label="Corpus query settings"
-      title="Corpus query settings">
-      ${raw(renderIconSvg("tune"))}
-    </summary>
-    <div class="settings-popover">
-      <div class="settings-section-title">Query settings</div>
-      <label class="corpus-setting">
-        <span>Context words (${CONTEXT_LEN.min}–${CONTEXT_LEN.max})</span>
-        <input
-          type="number"
-          name="contextLen"
-          class="corpus-number"
-          min="${CONTEXT_LEN.min}"
-          max="${CONTEXT_LEN.max}"
-          value="${contextLen}"
-          autocomplete="off" />
-      </label>
-      <label class="corpus-setting">
-        <span>Page size (${PAGE_SIZE.min}–${PAGE_SIZE.max})</span>
-        <input
-          type="number"
-          name="pageSize"
-          class="corpus-number"
-          min="${PAGE_SIZE.min}"
-          max="${PAGE_SIZE.max}"
-          value="${pageSize}"
-          autocomplete="off" />
-      </label>
-      <label class="corpus-setting">
-        <span>Strict mode</span>
-        <input
-          type="checkbox"
-          name="strictMode"
-          value="1"
-          autocomplete="off"
-          ${strictMode ? "checked" : ""} />
-      </label>
-      <p class="settings-caption">
-        For queries filtering lemmata or inflection categories, return only
-        results that unambiguously match the query.
-      </p>
-      <div class="settings-noscript-actions">
-        <button type="submit" class="btn btn-secondary settings-apply-btn">
-          Apply
-        </button>
-      </div>
-    </div>
-  </details>`;
+  const bodyHtml = html`<div class="settings-section-title">Results</div>
+    <label class="corpus-setting">
+      <span class="settings-label">
+        Context words
+        <span class="settings-hint"
+          >${CONTEXT_LEN.min}–${CONTEXT_LEN.max} words around each match</span
+        >
+      </span>
+      <input
+        type="number"
+        name="contextLen"
+        class="corpus-number"
+        min="${CONTEXT_LEN.min}"
+        max="${CONTEXT_LEN.max}"
+        value="${contextLen}"
+        autocomplete="off" />
+    </label>
+    <label class="corpus-setting">
+      <span class="settings-label">
+        Page size
+        <span class="settings-hint"
+          >${PAGE_SIZE.min}–${PAGE_SIZE.max} results per page</span
+        >
+      </span>
+      <input
+        type="number"
+        name="pageSize"
+        class="corpus-number"
+        min="${PAGE_SIZE.min}"
+        max="${PAGE_SIZE.max}"
+        value="${pageSize}"
+        autocomplete="off" />
+    </label>
+
+    <div class="settings-divider" role="separator"></div>
+
+    <div class="settings-section-title">Inflections</div>
+    <label class="dict-item">
+      <input
+        type="checkbox"
+        name="strictMode"
+        value="1"
+        autocomplete="off"
+        ${strictMode ? "checked" : ""} />
+      <span class="dict-name">Strict mode</span>
+    </label>
+    <p class="settings-caption">
+      For queries filtering lemmas or inflection categories, return only results
+      that unambiguously match the query.
+    </p>`;
+
+  return renderDialog({
+    id: CORPUS_SETTINGS_DIALOG_ID,
+    title: "Query settings",
+    jsOnlyCloseButton: true,
+    bodyHtml,
+    actionsHtml: html`<button
+      type="submit"
+      class="btn btn-primary corpus-settings-done">
+      Apply
+    </button>`,
+    customClass: "settings-modal",
+  });
 }
 
 /**
@@ -345,8 +375,9 @@ function renderForm(view: CorpusSearchView): SafeHtml {
     </div>
     <div class="search-tray">
       ${raw(renderCorpusSlot(view, "settings-summary"))}
-      <div class="search-tray-right">${raw(renderSettings(view))}</div>
+      <div class="search-tray-right">${raw(renderSettingsTrigger())}</div>
     </div>
+    ${raw(renderSettingsDialog(view))}
   </form>`;
 }
 

@@ -137,10 +137,10 @@ const FIXTURES: Record<string, string> = {
     <morcus-corpus-view class="corpus-page">
       <form class="search-form corpus-form" action="/corpus" method="GET">
         <input type="text" name="q" class="input" value="amoris" />
-        <details class="settings-details corpus-settings">
-          <summary class="settings-btn">Settings</summary>
+        <a href="#corpus-settings" id="corpus-settings-btn" class="settings-btn">Settings</a>
+        <dialog id="corpus-settings" class="dialog settings-modal">
           <input type="number" name="contextLen" value="20" />
-        </details>
+        </dialog>
       </form>
       <section class="corpus-results" data-slot="results"></section>
       <nav class="corpus-pager" data-slot="pager">

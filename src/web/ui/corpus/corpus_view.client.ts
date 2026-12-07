@@ -1,11 +1,13 @@
 import {
   BaseElement,
-  bindDismissable,
   copyOrNavigate,
   isPlainLeftClick,
   registerElement,
+  registerRevealer,
   scrollToElement,
+  setupModalDialog,
   swapSlots,
+  type ModalDialogHandle,
   type QueryParamSync,
 } from "@/web/ui/core/index.client";
 import {
@@ -40,7 +42,8 @@ interface NavOptions {
  */
 class MorcusCorpusView extends BaseElement<"nav"> {
   #form: HTMLFormElement | null = null;
-  #settings: HTMLDetailsElement | null = null;
+  #settingsDialog: HTMLDialogElement | null = null;
+  #settingsModal: ModalDialogHandle | null = null;
   #router: QueryParamSync | null = null;
   #appliedParams: CorpusParams = {
     q: "",
@@ -50,38 +53,35 @@ class MorcusCorpusView extends BaseElement<"nav"> {
   };
 
   protected override onConnect() {
-    this.#settings = this.scope.$<HTMLDetailsElement>(
-      "details.corpus-settings"
-    );
+    this.#settingsDialog = this.scope.$<HTMLDialogElement>("#corpus-settings");
+    const settingsTrigger = this.scope.$<HTMLElement>("#corpus-settings-btn");
     this.#form = this.hijackForm("form.corpus-form", (data) => {
       this.#appliedParams = readCorpusParams((name) => data[name]);
-      if (this.#settings) this.#settings.open = false;
+      if (this.#settingsDialog?.open) this.#settingsModal?.close();
       const url = `${CORPUS_PATH}?${new URLSearchParams(data).toString()}`;
       void this.#navigate(url, { push: true, scrollToResults: false });
     });
     this.#appliedParams = this.#readInitialParams();
 
-    if (this.#settings) {
-      const settings = this.#settings;
-      const summary = settings.querySelector<HTMLElement>("summary");
-      this.scope.use(
-        bindDismissable({
-          container: settings,
-          triggerEl: summary,
-          isOpen: () => settings.open,
-          onDismiss: () => {
-            settings.open = false;
-            this.#syncSettingsControls(this.#appliedParams);
-          },
-          listenPointerDown: true,
-          doc: this.ownerDocument,
-        })
-      );
-      this.scope.listen(settings, "toggle", () => {
-        if (!settings.open) {
+    if (this.#settingsDialog) {
+      const dialog = this.#settingsDialog;
+      this.#settingsModal = setupModalDialog(dialog, {
+        trigger: settingsTrigger,
+        onClose: () => {
           this.#syncSettingsControls(this.#appliedParams);
-        }
+          settingsTrigger?.focus();
+        },
       });
+      this.scope.use(this.#settingsModal);
+      this.scope.use(
+        registerRevealer(
+          dialog,
+          () => {
+            if (!dialog.open) this.#settingsModal?.open();
+          },
+          { ownsHash: true }
+        )
+      );
     }
 
     this.scope.delegate<HTMLAnchorElement>(

@@ -27,8 +27,8 @@ jest.mock("@/web/ui/reader/reader_loader.server", () =>
 
 describeInteractionConformance("corpus", {
   fixtures: buildCorpusFixtures,
-  // 19 targets when this landed.
-  caps: { minRuns: 14 },
+  // 7 Tier 1 targets (settings controls live inside the closed #corpus-settings dialog).
+  caps: { minRuns: 6 },
   scenarios: [
     {
       fixture: "corpus-landing",
@@ -39,6 +39,15 @@ describeInteractionConformance("corpus", {
         pressKey("ArrowDown"),
         pressKey("Enter"),
         submitFormOf("#corpus-q"),
+      ],
+      expectSwap: true,
+    },
+    {
+      fixture: "corpus-results",
+      name: "open settings dialog and apply",
+      steps: [
+        clickOn("#corpus-settings-btn"),
+        clickOn(".corpus-settings-done"),
       ],
       expectSwap: true,
     },

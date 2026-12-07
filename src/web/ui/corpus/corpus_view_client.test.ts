@@ -100,10 +100,9 @@ describe("<morcus-corpus-view>", () => {
   test("a submit swaps the slots and pushes the URL", async () => {
     await mount("/corpus");
     const fetchMock = serveSlots();
-    const settings = document.querySelector<HTMLDetailsElement>(
-      "details.corpus-settings"
-    );
-    if (settings) settings.open = true;
+    const settings =
+      document.querySelector<HTMLDialogElement>("#corpus-settings");
+    if (settings) settings.showModal();
     const historyLength = window.history.length;
 
     input("q").value = " omnis ";
@@ -252,13 +251,14 @@ describe("<morcus-corpus-view>", () => {
     expect(currentPath()).toBe(target);
   });
 
-  test("CORP-06: settings popover closes on Escape (focusing summary) and outside pointerdown, and restores uncommitted inputs without mutating tray chips on change", async () => {
+  test("CORP-06: settings dialog closes on Escape/cancel (focusing trigger) and backdrop click, and restores uncommitted inputs without mutating tray chips on change", async () => {
     await mount("/corpus?q=omnis&contextLen=20&pageSize=50");
     serveSlots();
-    const settings = document.querySelector<HTMLDetailsElement>(
-      "details.corpus-settings"
+    const dialog =
+      document.querySelector<HTMLDialogElement>("#corpus-settings")!;
+    const trigger = document.querySelector<HTMLElement>(
+      "#corpus-settings-btn"
     )!;
-    const summary = settings.querySelector<HTMLElement>("summary")!;
     const trayText = () =>
       (
         document.querySelector('[data-slot="settings-summary"]')?.textContent ??
@@ -268,7 +268,8 @@ describe("<morcus-corpus-view>", () => {
         .trim();
 
     // Open settings and edit inputs without submitting.
-    settings.open = true;
+    click(trigger);
+    expect(dialog.open).toBe(true);
     input("contextLen").focus();
     input("contextLen").value = "15";
     input("contextLen").dispatchEvent(new Event("change", { bubbles: true }));
@@ -278,26 +279,19 @@ describe("<morcus-corpus-view>", () => {
     // Tray chips must not change before Apply/submit.
     expect(trayText()).toBe("Context 20 • Page size 50 • Inflections Relaxed");
 
-    // Pressing Escape closes settings, focuses summary, and restores uncommitted inputs.
-    input("contextLen").dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Escape",
-        bubbles: true,
-        cancelable: true,
-      })
-    );
-    expect(settings.open).toBe(false);
-    expect(document.activeElement).toBe(summary);
+    // Closing (Escape / cancel) focuses trigger and restores uncommitted inputs.
+    dialog.close();
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(trigger);
     expect(input("contextLen").value).toBe("20");
     expect(input("strictMode").checked).toBe(false);
 
-    // Reopen, edit, and dismiss via outside pointerdown/mousedown.
-    settings.open = true;
+    // Reopen, edit, and dismiss via backdrop click.
+    click(trigger);
+    expect(dialog.open).toBe(true);
     input("pageSize").value = "10";
-    document.body.dispatchEvent(
-      new MouseEvent("mousedown", { bubbles: true, cancelable: true })
-    );
-    expect(settings.open).toBe(false);
+    dialog.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(dialog.open).toBe(false);
     expect(input("pageSize").value).toBe("50");
     expect(trayText()).toBe("Context 20 • Page size 50 • Inflections Relaxed");
   });
@@ -305,20 +299,19 @@ describe("<morcus-corpus-view>", () => {
   test("CORP-06: clicking Apply submits a dirty query even when settings numbers were not changed and closes settings", async () => {
     await mount("/corpus?q=omnis&contextLen=20&pageSize=50");
     const fetchMock = serveSlots();
-    const settings = document.querySelector<HTMLDetailsElement>(
-      "details.corpus-settings"
-    )!;
-    const applyBtn = settings.querySelector<HTMLButtonElement>(
-      ".settings-apply-btn"
+    const dialog =
+      document.querySelector<HTMLDialogElement>("#corpus-settings")!;
+    const applyBtn = dialog.querySelector<HTMLButtonElement>(
+      ".corpus-settings-done"
     )!;
 
     input("q").value = "amoris";
-    settings.open = true;
+    dialog.showModal();
     click(applyBtn);
     await settle();
 
     const expected = "/corpus?q=amoris&contextLen=20&pageSize=50";
-    expect(settings.open).toBe(false);
+    expect(dialog.open).toBe(false);
     expect(fetchMock).toHaveBeenCalledWith(expected, expect.anything());
     expect(currentPath()).toBe(expected);
     expect(input("q").value).toBe("amoris");
@@ -390,7 +383,7 @@ describe("<morcus-corpus-view>", () => {
     ).toBe("51");
 
     input("contextLen").value = "10";
-    click(document.querySelector(".settings-apply-btn"));
+    click(document.querySelector(".corpus-settings-done"));
     await settle();
     expect(currentPath()).toBe("/corpus?q=omnis&contextLen=10&pageSize=50");
     expect(
