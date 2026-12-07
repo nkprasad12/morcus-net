@@ -1,9 +1,60 @@
 #!/bin/sh
 set -e
+
+ZERO="0000000000000000000000000000000000000000"
+
+# Returns 0 if any ref being pushed (read from git's pre-push stdin) touches *.py.
+push_touches_python() {
+  while read -r _local_ref local_oid _remote_ref remote_oid; do
+    [ -z "$local_oid" ] || [ "$local_oid" = "$ZERO" ] && continue
+    if [ "$remote_oid" != "$ZERO" ]; then
+      range="$remote_oid..$local_oid"
+    elif git rev-parse --verify -q origin/dev >/dev/null 2>&1; then
+      range="origin/dev..$local_oid"
+    elif git rev-parse --verify -q origin/main >/dev/null 2>&1; then
+      range="origin/main..$local_oid"
+    else
+      return 0
+    fi
+    if git diff --name-only "$range" -- '*.py' | grep -q .; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+run_black_check() {
+  echo "Running black (Python files changed in push):"
+  for py in python python3 .cache/py-tools/bin/python .venv/bin/python venv/bin/python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -m black --version >/dev/null 2>&1; then
+      "$py" -m black . --check
+      return
+    fi
+  done
+  if command -v black >/dev/null 2>&1; then
+    black . --check
+    return
+  fi
+  echo "ERROR: This push modifies .py files, but 'black' is not installed." >&2
+  echo "Install requirements.txt (e.g. python3 -m venv .cache/py-tools && .cache/py-tools/bin/pip install -r requirements.txt)" >&2
+  echo "or bypass with 'git push --no-verify'." >&2
+  return 1
+}
+
+HAS_PY=0
+if push_touches_python; then
+  HAS_PY=1
+fi
+
 echo "Running eslint:"
 npx eslint --cache .
+echo "Running stylelint:"
+npm run lint:css
 echo "Running prettier:"
 npx prettier --cache . --check
+if [ "$HAS_PY" -eq 1 ]; then
+  run_black_check
+fi
 echo "Running Typescript unit tests:"
 npm run ts-tests
 echo "Checking TS types"
