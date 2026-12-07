@@ -146,11 +146,7 @@ describe("corpus reference page (/corpus/reference)", () => {
     const authorLinks = Array.from(
       authorsSection.querySelectorAll<HTMLAnchorElement>("a[href]")
     ).map((a) => a.getAttribute("href"));
-    expect(authorLinks).toEqual([
-      "#author-caesar",
-      "#author-cicero",
-      "#author-senecamajor",
-    ]);
+    expect(authorLinks).toEqual([]);
   });
 
   test("degrades cleanly when the author list is unavailable", () => {
@@ -171,9 +167,6 @@ describe("corpus reference page (/corpus/reference)", () => {
     expect(wordsText).toContain("con*");
     expect(wordsText).toContain("*que");
     expect(wordsText).toContain("in*bilis");
-
-    const limitsText = text(refDoc.getElementById("limits"));
-    expect(limitsText).toContain("Wildcards:");
-    expect(limitsText).toContain("At most 3 wildcard (*) terms per query");
+    expect(wordsText).toContain("at most 3 wildcard terms per query");
   });
 });

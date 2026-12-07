@@ -4,7 +4,6 @@
  * and `#Author/Work` code in the corpus.
  */
 
-import { MAX_QUERY_BODY_LENGTH } from "@/common/library/corpus/corpus_common";
 import {
   html,
   joinHtml,
@@ -12,10 +11,8 @@ import {
   type SafeHtml,
 } from "@/web/ui/core/dom/html.common";
 import {
-  CONTEXT_LEN,
   CORPUS_PATH,
   CORPUS_REFERENCE_PATH,
-  PAGE_SIZE,
 } from "@/web/ui/corpus/corpus_params.common";
 import {
   INFLECTION_CATEGORIES,
@@ -147,33 +144,24 @@ function renderInflectionCategoryRows(): SafeHtml {
   return html`${joinHtml(rows)}`;
 }
 
-function renderAuthorsSection(
+function normalizeAuthorLabel(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function renderAuthorsSubsection(
   authors: CorpusAuthorList | undefined,
   authorDisplayNames?: ReadonlyMap<string, string>
 ): SafeHtml {
   if (authors === undefined) {
-    return html`<section id="authors" class="corpus-ref-section">
-      <h2>Authors and works</h2>
+    return html`<div id="authors">
+      <h3>Authors and works</h3>
       <p class="corpus-ref-unavailable">
         The corpus author and work list is not available on this server.
       </p>
-    </section>`;
+    </div>`;
   }
 
   const authorCodes = Object.keys(authors).sort((a, b) => a.localeCompare(b));
-  const totalWorks = authorCodes.reduce(
-    (sum, code) => sum + authors[code].length,
-    0
-  );
-
-  const jumpChips = authorCodes.map(
-    (code) =>
-      html`<a
-        href="#author-${code.toLowerCase()}"
-        class="corpus-ref-author-chip"
-        ><code>#${code}</code></a
-      >`
-  );
 
   const authorCards = authorCodes.map((code) => {
     const works = [...authors[code]].sort((a, b) =>
@@ -181,7 +169,8 @@ function renderAuthorsSection(
     );
     const fullName = authorDisplayNames?.get(code);
     const fullNameHtml =
-      fullName !== undefined && fullName !== code
+      fullName !== undefined &&
+      normalizeAuthorLabel(fullName) !== normalizeAuthorLabel(code)
         ? html`<span class="corpus-ref-author-name">${fullName}</span>`
         : html``;
     const workItems = works.map(
@@ -206,21 +195,10 @@ function renderAuthorsSection(
     </div>`;
   });
 
-  return html`<section id="authors" class="corpus-ref-section">
-    <h2>Authors and works</h2>
-    <p>
-      The corpus currently indexes
-      <strong>${authorCodes.length} authors</strong> and
-      <strong>${totalWorks} works</strong>. Use <code>#Author</code> at the
-      start of a query to search all works by an author, or
-      <code>#Author/Work</code> to search a single work. Codes are
-      case-insensitive.
-    </p>
-    <nav class="corpus-ref-author-jump" aria-label="Jump to author">
-      ${joinHtml(jumpChips, " ")}
-    </nav>
+  return html`<div id="authors">
+    <h3>Authors and works</h3>
     <div class="corpus-ref-author-list">${joinHtml(authorCards)}</div>
-  </section>`;
+  </div>`;
 }
 
 /**
@@ -245,13 +223,6 @@ export function renderCorpusReferenceContentHtml(
     </tr>`
   );
 
-  const authorSummaryLabel =
-    authors !== undefined
-      ? ` (${Object.keys(authors).length} authors, ${Object.values(
-          authors
-        ).reduce((s, w) => s + w.length, 0)} works)`
-      : "";
-
   return html`<article class="corpus-ref-article">
     <header class="corpus-ref-header">
       <a href="${CORPUS_PATH}" class="corpus-ref-back"
@@ -265,24 +236,12 @@ export function renderCorpusReferenceContentHtml(
       <ol class="corpus-ref-toc-list">
         <li><a href="#quick-start">Quick start</a></li>
         <li><a href="#words">Words</a></li>
-        <li>
-          <a href="#lemmas">Lemmas (@lemma / @l)</a>
-        </li>
+        <li><a href="#lemmas">Lemmata</a></li>
         <li><a href="#inflections">Inflection categories</a></li>
-        <li>
-          <a href="#combining">Combining filters on one word (and, or)</a>
-        </li>
-        <li>
-          <a href="#proximity">Word order and proximity (~)</a>
-        </li>
-        <li>
-          <a href="#scope">Author and work scope (#Author, #Author/Work)</a>
-        </li>
-        <li><a href="#settings">Settings and paging</a></li>
-        <li><a href="#limits">Limits</a></li>
-        <li>
-          <a href="#authors">Authors and works${authorSummaryLabel}</a>
-        </li>
+        <li><a href="#combining">Combining filters</a></li>
+        <li><a href="#proximity">Word order and proximity</a></li>
+        <li><a href="#scope">Author and work scope</a></li>
+        <li><a href="#authors">Authors and works</a></li>
       </ol>
     </nav>
 
@@ -291,8 +250,7 @@ export function renderCorpusReferenceContentHtml(
       <p>
         A corpus query is a sequence of word terms separated by spaces (adjacent
         words) or <code>~</code> (proximity), optionally preceded by one or more
-        <code>#Author</code> or <code>#Author/Work</code> scope filters. Click
-        any example below to run it in the corpus search bar:
+        <code>#Author</code> or <code>#Author/Work</code> filters.
       </p>
       <div class="corpus-ref-table-scroll">
         <table class="corpus-ref-table">
@@ -312,79 +270,69 @@ export function renderCorpusReferenceContentHtml(
     <section id="words" class="corpus-ref-section">
       <h2>Words</h2>
       <p>
-        A bare token without <code>@</code>, <code>#</code>, or
-        <code>~</code> matches that exact word form in the text: for example,
+        Type a plain word to match that exact form in the text: for example,
         ${raw(renderExampleCode("amoris"))} matches every occurrence of
         <i>amoris</i>.
       </p>
       <ul>
         <li>
-          <strong>Case-insensitive:</strong> Word queries are lowercased before
-          lookup, so ${raw(renderExampleCode("amoris"))},
+          <em>Case-insensitive:</em> ${raw(renderExampleCode("amoris"))},
           ${raw(renderExampleCode("Amoris"))}, and
           ${raw(renderExampleCode("AMORIS"))} all return the same matches.
         </li>
         <li>
-          <strong>No macrons or breves:</strong> Long and short vowel marks are
-          stripped when the corpus is indexed. Write query words in plain ASCII
-          letters without macrons or breves.
+          <em>No macra or breves:</em> Write query words with plain Latin
+          letters, without vowel length marks.
         </li>
         <li>
-          <strong>Edition spelling (<code>u</code> / <code>v</code>):</strong>
-          Exact word tokens match the spelling printed in the edition. To match
-          every spelling and inflected form of a word across editions, use a
+          <em>Edition spelling (<code>u</code> / <code>v</code>):</em>
+          Exact words match the spelling printed in the edition. To match every
+          spelling and inflected form of a word across editions, use a
           <a href="#lemmas"><code>@lemma:</code> filter</a> instead.
         </li>
       </ul>
       <h3>Wildcards (<code>*</code>)</h3>
       <p>
-        Include a single <code>*</code> in a word token to match any zero or
-        more characters at the start, end, or middle of a word:
+        Include a <code>*</code> in a word to match zero or more characters at
+        the start, end, or middle:
       </p>
       <ul>
         <li>
-          <strong>Prefix (<code>prefix*</code>):</strong>
           ${raw(renderExampleCode("con*"))} matches words starting with
           <i>con-</i> (including <i>con</i> itself, <i>contra</i>,
           <i>consilium</i>, and so on).
         </li>
         <li>
-          <strong>Suffix (<code>*suffix</code>):</strong>
           ${raw(renderExampleCode("*que"))} matches words ending with
           <i>-que</i> (such as <i>atque</i>, <i>populusque</i>, and
           <i>ubique</i>).
         </li>
         <li>
-          <strong>Prefix and suffix (<code>prefix*suffix</code>):</strong>
           ${raw(renderExampleCode("in*bilis"))} matches words starting with
           <i>in-</i> and ending with <i>-bilis</i> (such as
           <i>incredibilis</i> and <i>innumerabilis</i>).
         </li>
-        <li>
-          <strong>Combining with other filters:</strong> Wildcards can be
-          combined with <code>and</code> or <code>or</code> inside parentheses
-          like any other word filter &mdash; for example,
-          ${raw(renderExampleCode("(con* and @voice:passive)"))} or
-          ${raw(renderExampleCode("(con* or per*)"))}.
-        </li>
-        <li>
-          <strong>Rules:</strong> Each wildcard word must include at least
-          ${MIN_AFFIX_LETTERS} plain ASCII letters
-          (<code>a</code>&ndash;<code>z</code>, no macrons) and at most one
-          <code>*</code> (infix patterns like
-          <code class="corpus-ref-code">*mor*</code> are not supported).
-          Wildcards apply only to bare word tokens, not to
-          <code>@lemma:</code> or <code>@case:</code> values.
-        </li>
       </ul>
+      <p>
+        Wildcards can be combined with <code>and</code> or
+        <code>or</code> inside parentheses like any other word filter, for
+        example ${raw(renderExampleCode("(con* and @voice:passive)"))} or
+        ${raw(renderExampleCode("(con* or per*)"))}. Each wildcard must include
+        at least ${MIN_AFFIX_LETTERS} plain Latin letters (no macra) and at most
+        one <code>*</code> (patterns like
+        <code class="corpus-ref-code">*mor*</code> are not supported), with at
+        most ${MAX_WILDCARD_TERMS} wildcard terms per query. Wildcards apply
+        only to plain words, not to <code>@lemma:</code> or
+        <code>@case:</code> values; very broad wildcard queries may be rejected
+        unless narrowed with more letters or an <code>#Author</code> filter.
+      </p>
     </section>
 
     <section id="lemmas" class="corpus-ref-section">
-      <h2>Lemmas (<code>@lemma</code> / <code>@l</code>)</h2>
+      <h2>Lemmata (<code>@lemma</code> / <code>@l</code>)</h2>
       <p>
         Prefix a dictionary headword with <code>@lemma:</code> (or the short
-        form <code>@l:</code>) to match every inflected form that the Morceus
-        morphological analyzer assigns to that lemma:
+        form <code>@l:</code>) to match every inflected form of that headword:
       </p>
       <ul>
         <li>
@@ -398,15 +346,14 @@ export function renderCorpusReferenceContentHtml(
           suppletive stems (<i>fero</i>, <i>tulit</i>, <i>latum</i>).
         </li>
         <li>
-          <strong>Case resolution:</strong> Exact case-sensitive matches win
-          first (distinguishing capitalized proper nouns from lowercase words
-          where both exist); otherwise a unique case-insensitive match is used
-          automatically (so ${raw(renderExampleCode("@lemma:caesar"))} resolves
-          to <code>Caesar</code>).
+          <em>Capitalization:</em> Case matters only when two headwords differ
+          in capitalization; otherwise lowercase works too (so
+          ${raw(renderExampleCode("@lemma:caesar"))} matches
+          <code>Caesar</code>).
         </li>
         <li>
-          <strong>Homographs:</strong> Distinct headwords that share a spelling
-          are numbered with <code>#N</code> (for example,
+          <em>Homographs:</em> Distinct headwords that share a spelling are
+          numbered with <code>#N</code> (for example,
           <code>@lemma:edo#1</code> &ldquo;eat&rdquo; vs.
           <code>@lemma:edo#2</code> &ldquo;put forth&rdquo;). If a lemma is
           ambiguous, the search error lists the choices.
@@ -418,10 +365,8 @@ export function renderCorpusReferenceContentHtml(
       <h2>Inflection categories</h2>
       <p>
         Filter words by grammatical feature with
-        <code>@&lt;category&gt;:&lt;value&gt;</code>. Every category has a
-        one-letter shorthand (the first letter of the category name), and nearly
-        every value has a 3–4 letter abbreviation. For example,
-        ${raw(renderExampleCode("@case:genitive"))},
+        <code>@&lt;category&gt;:&lt;value&gt;</code>. Categories and values both
+        have short forms: ${raw(renderExampleCode("@case:genitive"))},
         ${raw(renderExampleCode("@case:gen"))},
         ${raw(renderExampleCode("@c:genitive"))}, and
         ${raw(renderExampleCode("@c:gen"))} are all equivalent.
@@ -443,34 +388,31 @@ export function renderCorpusReferenceContentHtml(
       </div>
       <h3>Morphological ambiguity and false positives</h3>
       <p>
-        Corpus tokens are tagged automatically by the morphological analyzer
-        rather than hand-disambiguated in context. Because many Latin endings
-        are shared across cases, numbers, or even parts of speech, a token can
-        carry multiple candidate analyses:
+        Words in the corpus are tagged automatically rather than by hand in
+        context. Because many Latin endings are shared across cases, numbers, or
+        parts of speech, a single word can have multiple possible analyses:
       </p>
       <ul>
         <li>
           <code>puellae</code> can be genitive singular, dative singular, or
           nominative/vocative plural of <i>puella</i>. In default
-          (<strong>Relaxed</strong>) mode, <code>puellae</code> matches
+          (<em>Relaxed</em>) mode, <code>puellae</code> matches
           <code>@case:gen</code>, <code>@case:dat</code>, and
           <code>@number:plur</code>.
         </li>
         <li>
-          <strong>Per-analysis validation on <code>and</code>:</strong> When you
-          combine filters on the same word with <code>and</code>, a
-          <strong>single analysis</strong> of that word must satisfy all of the
-          filters simultaneously. For instance, <code>amoris</code> can be a
-          noun (genitive singular of <i>amor</i>) or a verb (2nd singular
-          present passive indicative of <i>amo</i>), so it does
-          <strong>not</strong> match
+          When you combine filters on the same word with <code>and</code>,
+          <em>one analysis</em> of the word must satisfy all of them together.
+          For instance, <code>amoris</code> can be a noun (genitive singular of
+          <i>amor</i>) or a verb (2nd singular present passive indicative of
+          <i>amo</i>), so it does <em>not</em> match
           ${raw(renderExampleCode("(@lemma:amo and @case:gen)"))}.
         </li>
         <li>
-          <strong>Strict mode:</strong> Turning on
-          <a href="#settings">Strict mode</a> requires <em>every</em> possible
-          analysis of a matched word to satisfy the query&rsquo;s
-          <code>@lemma</code> and <code>@inflection</code> constraints.
+          <em>Strict mode</em> (in Query settings) requires
+          <em>every</em> possible analysis of a matched word to satisfy the
+          query&rsquo;s <code>@lemma</code> and
+          <code>@inflection</code> constraints.
         </li>
       </ul>
     </section>
@@ -480,51 +422,27 @@ export function renderCorpusReferenceContentHtml(
       <p>
         Join two or more word, <code>@lemma</code>, or
         <code>@inflection</code> filters with <code>and</code> or
-        <code>or</code> inside parentheses to constrain a
-        <strong>single word position</strong>:
+        <code>or</code> inside parentheses to match a <em>single word</em>:
       </p>
       <ul>
         <li>
-          <strong>Conjunction (<code>and</code>):</strong> Every filter must
-          hold on the same morphological analysis of the word &mdash; for
-          example, ${raw(renderExampleCode("(@lemma:amo and @voice:passive)"))},
+          <code>and</code>: every filter must hold on the same morphological
+          analysis of the word, for example
+          ${raw(renderExampleCode("(@lemma:amo and @voice:passive)"))},
           ${raw(renderExampleCode("(@c:abl and @n:plur and @g:fem)"))}, or
           ${raw(renderExampleCode("(amoris and @lemma:amor)"))}.
         </li>
         <li>
-          <strong>Disjunction (<code>or</code>):</strong> Any of the filters may
-          match the word &mdash; for example,
+          <code>or</code>: any of the filters may match the word, for example
           ${raw(renderExampleCode("(@case:dat or @case:abl)"))} or
           ${raw(renderExampleCode("(@lemma:do or @lemma:habeo)"))}.
         </li>
-        <li>
-          <strong>When parentheses can be omitted:</strong> If the entire query
-          constrains a single word (such as
-          ${raw(renderExampleCode("@c:gen and @l:amo"))}), outer parentheses are
-          added automatically. Always use parentheses when combining a
-          multi-filter word with other words or <code>~</code> (such as
-          ${raw(renderExampleCode("(@lemma:do or @lemma:habeo) ~ @case:acc"))}).
-        </li>
-        <li>
-          <strong>Grammar restrictions:</strong>
-          <ul>
-            <li>
-              <code>and</code> and <code>or</code> apply to a single word token,
-              not across multi-word phrases.
-            </li>
-            <li>
-              <code>and</code> and <code>or</code> cannot be mixed on the same
-              word, and parentheses cannot be nested more than one level deep.
-            </li>
-            <li>Negation (<code>!</code>) is not supported.</li>
-            <li>
-              Grammatically impossible <code>and</code> combinations (such as
-              two different cases on one word, a case combined with a finite
-              verb mood, or a future subjunctive) return 0 results immediately.
-            </li>
-          </ul>
-        </li>
       </ul>
+      <p>
+        <code>and</code> and <code>or</code> apply only to a single word (not
+        across multi-word phrases), cannot be mixed on the same word, and
+        parentheses cannot be nested.
+      </p>
     </section>
 
     <section id="proximity" class="corpus-ref-section">
@@ -556,7 +474,7 @@ export function renderCorpusReferenceContentHtml(
               <td>
                 <code>A</code> and <code>B</code> within
                 ${PROXIMITY_DISTANCE.default} words of each other, in
-                <strong>either order</strong>.
+                <em>either order</em>.
               </td>
               <td>${raw(renderExampleCode("@lemma:do ~ @case:dat"))}</td>
             </tr>
@@ -567,7 +485,7 @@ export function renderCorpusReferenceContentHtml(
               <td>
                 <code>A</code> and <code>B</code> within <code>N</code> words
                 (${PROXIMITY_DISTANCE.min}&ndash;${PROXIMITY_DISTANCE.max}) of
-                each other, in <strong>either order</strong>.
+                each other, in <em>either order</em>.
               </td>
               <td>${raw(renderExampleCode("bellum ~3 causa"))}</td>
             </tr>
@@ -575,7 +493,7 @@ export function renderCorpusReferenceContentHtml(
               <td><code>A ~&gt; B</code></td>
               <td>
                 <code>A</code> within ${PROXIMITY_DISTANCE.default} words
-                <strong>strictly before</strong> <code>B</code>.
+                <em>strictly before</em> <code>B</code>.
               </td>
               <td>${raw(renderExampleCode("@lemma:do ~> @case:dat"))}</td>
             </tr>
@@ -584,7 +502,7 @@ export function renderCorpusReferenceContentHtml(
               <td>
                 <code>A</code> within <code>N</code> words
                 (${PROXIMITY_DISTANCE.min}&ndash;${PROXIMITY_DISTANCE.max})
-                <strong>strictly before</strong> <code>B</code>.
+                <em>strictly before</em> <code>B</code>.
               </td>
               <td>${raw(renderExampleCode("arma ~5> virumque"))}</td>
             </tr>
@@ -592,11 +510,10 @@ export function renderCorpusReferenceContentHtml(
         </table>
       </div>
       <p>
-        <strong>Multi-word spans:</strong> Each side of <code>~</code> can be a
-        multi-word contiguous phrase (for example,
-        ${raw(renderExampleCode("gallia est ~5 partes tres"))}). A query can
-        contain up to ${MAX_QUERY_SPANS} contiguous spans separated by
-        <code>~</code>.
+        <em>Multi-word phrases:</em> Each side of <code>~</code> can be a
+        multi-word phrase (for example,
+        ${raw(renderExampleCode("gallia est ~5 partes tres"))}), and a query can
+        chain up to ${MAX_QUERY_SPANS} phrases with <code>~</code>.
       </p>
     </section>
 
@@ -607,133 +524,30 @@ export function renderCorpusReferenceContentHtml(
       </h2>
       <p>
         Place one or more <code>#Author</code> or
-        <code>#Author/Work</code> filters at the very start of the query to
-        restrict which texts are searched:
+        <code>#Author/Work</code> filters (case-insensitive) at the start of the
+        query to restrict which texts are searched:
       </p>
       <ul>
         <li>
-          <strong>Single author:</strong>
+          <em>Single author:</em>
           ${raw(renderExampleCode("#Caesar @lemma:bellum"))} searches all works
           by Caesar.
         </li>
         <li>
-          <strong>Single work:</strong>
+          <em>Single work:</em>
           ${raw(renderExampleCode("#Caesar/DeBelloGallico omnis"))} searches
           only Caesar&rsquo;s <i>De Bello Gallico</i>.
         </li>
         <li>
-          <strong>Multiple authors or works:</strong> List up to
-          ${MAX_AUTHOR_FILTERS} scope filters at the start of the query &mdash;
-          for example, ${raw(renderExampleCode("#Caesar #Cicero @lemma:res"))}
-          or ${raw(renderExampleCode("#Caesar #Cicero/DeOratore eloquentia"))}.
+          <em>Multiple authors or works:</em> List up to ${MAX_AUTHOR_FILTERS}
+          filters, for example
+          ${raw(renderExampleCode("#Caesar #Cicero @lemma:res"))} or
+          ${raw(renderExampleCode("#Caesar #Cicero/DeOratore eloquentia"))}.
           Results from any of the listed authors or works are included.
         </li>
-        <li>
-          <strong>Placement &amp; casing:</strong> Scope filters must come
-          before all word, <code>@</code>, and <code>(</code> tokens. Both
-          author and work codes are matched case-insensitively. Browse the
-          complete list in <a href="#authors">Authors and works</a> below.
-        </li>
       </ul>
+      ${raw(renderAuthorsSubsection(authors, authorDisplayNames))}
     </section>
-
-    <section id="settings" class="corpus-ref-section">
-      <h2>Settings and paging</h2>
-      <p>
-        Open the settings button in the search tray (or pass URL query
-        parameters directly) to adjust how results are returned:
-      </p>
-      <div class="corpus-ref-table-scroll">
-        <table class="corpus-ref-table">
-          <thead>
-            <tr>
-              <th>Setting</th>
-              <th>URL param</th>
-              <th>Default</th>
-              <th>Range / values</th>
-              <th>Description</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong>Context words</strong></td>
-              <td><code>contextLen</code> (or <code>cl</code>)</td>
-              <td>${CONTEXT_LEN.default}</td>
-              <td>${CONTEXT_LEN.min}&ndash;${CONTEXT_LEN.max}</td>
-              <td>
-                Number of words of surrounding passage text shown before and
-                after each match.
-              </td>
-            </tr>
-            <tr>
-              <td><strong>Page size</strong></td>
-              <td><code>pageSize</code> (or <code>ps</code>)</td>
-              <td>${PAGE_SIZE.default}</td>
-              <td>${PAGE_SIZE.min}&ndash;${PAGE_SIZE.max}</td>
-              <td>Maximum number of matches shown per page.</td>
-            </tr>
-            <tr>
-              <td><strong>Strict mode</strong></td>
-              <td><code>strictMode</code> (or <code>sm</code>)</td>
-              <td>Off</td>
-              <td><code>1</code> or omitted</td>
-              <td>
-                When enabled, <code>@lemma</code> and
-                <code>@inflection</code> filters match a token only if
-                <em>every</em> possible morphological analysis of that token
-                satisfies the filter.
-              </td>
-            </tr>
-            <tr>
-              <td><strong>Page cursor</strong></td>
-              <td><code>cursor</code> (or <code>cp</code>)</td>
-              <td>First page</td>
-              <td><code>&lt;id&gt;-&lt;idx&gt;-&lt;cand&gt;</code></td>
-              <td>
-                Set by the Next page button. Submitting the search form resets
-                the cursor to page 1; use browser Back to return to earlier
-                pages.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section id="limits" class="corpus-ref-section">
-      <h2>Limits</h2>
-      <ul>
-        <li>
-          <strong>Query body length:</strong> At most ${MAX_QUERY_BODY_LENGTH}
-          characters after canonicalization, excluding any leading
-          <code>#Author</code> or <code>#Author/Work</code> scope filters.
-        </li>
-        <li>
-          <strong>Scope filters:</strong> At most ${MAX_AUTHOR_FILTERS}
-          <code>#Author</code> or <code>#Author/Work</code> filters per query.
-        </li>
-        <li>
-          <strong>Proximity distance:</strong>
-          ${PROXIMITY_DISTANCE.min}&ndash;${PROXIMITY_DISTANCE.max} words
-          (default ${PROXIMITY_DISTANCE.default}).
-        </li>
-        <li>
-          <strong>Contiguous spans:</strong> At most ${MAX_QUERY_SPANS}
-          contiguous word/phrase spans connected by <code>~</code>.
-        </li>
-        <li>
-          <strong>Wildcards:</strong> At most ${MAX_WILDCARD_TERMS} wildcard
-          (<code>*</code>) terms per query. Each wildcard must have at least
-          ${MIN_AFFIX_LETTERS} fixed ASCII letters
-          (<code>a</code>&ndash;<code>z</code>) and at most one <code>*</code>.
-          Very broad wildcard combinations that exceed the query posting budget
-          are rejected; add more letters or narrow with <code>#Author</code> or
-          <code>#Author/Work</code>.
-        </li>
-      </ul>
-    </section>
-
-    ${raw(renderAuthorsSection(authors, authorDisplayNames))}
   </article>`;
 }
 

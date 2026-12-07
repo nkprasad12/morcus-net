@@ -38,7 +38,6 @@
 }
 
 .corpus-ref-toc,
-.corpus-ref-author-jump,
 .corpus-ref-author-card {
   background-color: var(--input-bg);
   border: 1px solid var(--border);
@@ -99,12 +98,15 @@
 
 .corpus-ref-code,
 .corpus-ref-section code {
-  padding: 0.1rem 0.35rem;
-  border-radius: var(--radius-xs);
+  padding: 0.08rem 0.38rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
   background-color: var(--tag-bg);
   font-family: var(--font-mono, monospace);
   font-size: 0.85em;
-  color: var(--text);
+  font-weight: 500;
+  color: var(--primary);
+  white-space: nowrap;
 }
 
 .corpus-ref-table-scroll {
@@ -146,19 +148,6 @@
   font-style: italic;
 }
 
-.corpus-ref-author-jump {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-6);
-  padding: var(--space-3) var(--space-4);
-}
-
-.corpus-ref-author-chip {
-  font-size: 0.85em;
-  text-decoration: none;
-}
-
 .corpus-ref-author-list {
   display: grid;
   gap: var(--space-4);
@@ -178,10 +167,15 @@
   border-bottom: 1px solid var(--border);
 }
 
-.corpus-ref-author-code,
-.corpus-ref-author-name {
+.corpus-ref-author-code {
   font-weight: 600;
   color: var(--text);
+}
+
+.corpus-ref-author-name {
+  font-size: 0.88em;
+  font-style: italic;
+  color: var(--text-muted);
 }
 
 .corpus-ref-author-count {
