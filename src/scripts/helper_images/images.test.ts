@@ -191,10 +191,7 @@ describe("helper images", () => {
           [
             `${refs[0]} is an nginx Mainline release (odd minor version).`,
             `The reverse proxy stays on nginx Stable (even minor versions): use the`,
-            `latest 1.${
-              minor - 1
-            }.x, and add "1.${minor}.x" to the nginx ignore list`,
-            `in .github/dependabot.yml if it's missing.`,
+            `latest 1.${minor - 1}.x.`,
           ].join("\n")
         );
       }

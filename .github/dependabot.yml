@@ -17,9 +17,10 @@ updates:
   # - / pins the `node` base by digest (see the comment at the top of
   #   /Dockerfile and `images.test.ts`).
   # - /src/devops/reverse_proxy pins `nginx` by digest. We stay on nginx Stable
-  #   (even minor versions), so the odd (Mainline) minors are ignored below;
-  #   add the next one when a new Stable branches (`images.test.ts` enforces
-  #   an even minor either way).
+  #   (even minor versions), so minor/major bumps are ignored below (`versions:
+  #   ["1.31.x"]` didn't block `1.31.0-alpine-slim` in PR #654); moving to a new
+  #   Stable minor (e.g. 1.32) is manual, and `images.test.ts` enforces an even
+  #   minor.
   # Helper image base bumps change `src/scripts/helper_images/expected_tags.ts`,
   # and Node major bumps also require updating `.nvmrc` (`images.test.ts` prints
   # what needs updating).
@@ -38,4 +39,6 @@ updates:
           - "*"
     ignore:
       - dependency-name: "nginx"
-        versions: ["1.31.x", "1.33.x", "1.35.x"]
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
