@@ -358,8 +358,19 @@ def _(Path, dq, mo, os, telemetry_duckdb):
     con = telemetry_duckdb.connect_with_views(parquet_dir)
     filter_options = dq.list_filter_options(con)
     initial_archived = dq.load_source_prefs(prefs_path)
+    get_brush, set_brush = mo.state(None)
+    last_brush: dict[str, object] = {"v": None}
     mo.md(f"# Morcus Net Telemetry\nLocal Parquet cache: `{parquet_dir}`")
-    return con, filter_options, initial_archived, parquet_dir, prefs_path
+    return (
+        con,
+        filter_options,
+        get_brush,
+        initial_archived,
+        last_brush,
+        parquet_dir,
+        prefs_path,
+        set_brush,
+    )
 
 
 @app.cell
@@ -375,11 +386,7 @@ def _(datetime, dq, filter_options, initial_archived, mo, os, sp, time, timezone
         else (
             _active_sources[0]
             if _active_sources
-            else (
-                "prod"
-                if "prod" in all_sources
-                else all_sources[0]
-            )
+            else ("prod" if "prod" in all_sources else all_sources[0])
         )
     )
     source_picker = mo.ui.anywidget(
@@ -389,6 +396,9 @@ def _(datetime, dq, filter_options, initial_archived, mo, os, sp, time, timezone
             archived=sorted(initial_archived),
         )
     )
+    get_archived_state, set_archived_state = mo.state(frozenset(initial_archived))
+    get_selected_state, set_selected_state = mo.state((_default_source,))
+    prev_widget_archived = {"value": set(initial_archived)}
     preset_options = {label: key for key, (label, _) in dq.TIME_PRESETS.items()}
     default_preset = os.environ.get("TELEMETRY_DEFAULT_PRESET", "Last 7d")
     preset_dropdown = mo.ui.dropdown(
@@ -425,29 +435,65 @@ def _(datetime, dq, filter_options, initial_archived, mo, os, sp, time, timezone
         all_sources,
         custom_end_date,
         custom_start_date,
+        get_archived_state,
+        get_selected_state,
         min_count_input,
         now_ms,
         preset_dropdown,
+        prev_widget_archived,
         routes_multiselect,
+        set_archived_state,
+        set_selected_state,
         source_picker,
     )
 
 
 @app.cell
-def _(all_sources, dq, prefs_path, source_picker):
+def _(
+    all_sources,
+    dq,
+    get_archived_state,
+    get_selected_state,
+    prefs_path,
+    prev_widget_archived,
+    set_archived_state,
+    set_selected_state,
+    source_picker,
+):
     _picker_val = source_picker.value or {}
     _raw_archived = _picker_val.get("archived") or []
-    archived_set = {str(s) for s in _raw_archived if isinstance(s, str) and s}
+    _cur_widget_archived = {str(s) for s in _raw_archived if isinstance(s, str) and s}
     _saved_archived = dq.load_source_prefs(prefs_path)
-    _unknown_archived = _saved_archived - set(all_sources)
-    _full_archived = _unknown_archived | archived_set
-    if _full_archived != _saved_archived:
-        dq.save_source_prefs(prefs_path, _full_archived)
+    _merged_archived, _prefs_changed = dq.merge_archived_prefs(
+        _saved_archived, prev_widget_archived["value"], _cur_widget_archived
+    )
+    prev_widget_archived["value"] = _cur_widget_archived
+    if _prefs_changed:
+        dq.save_source_prefs(prefs_path, _merged_archived)
+    _next_archived_frozen = frozenset(_merged_archived)
+    if _next_archived_frozen != get_archived_state():
+        set_archived_state(_next_archived_frozen)
+
     _raw_selected = _picker_val.get("selected") or []
-    selected_sources_from_picker = [
+    _next_selected = tuple(
         str(s) for s in _raw_selected if isinstance(s, str) and s
-    ] or [all_sources[0] if all_sources else "prod"]
-    return archived_set, selected_sources_from_picker
+    ) or (all_sources[0] if all_sources else "prod",)
+    if _next_selected != get_selected_state():
+        set_selected_state(_next_selected)
+    return ()
+
+
+@app.cell
+def _(get_archived_state):
+    archived_set = set(get_archived_state())
+    return (archived_set,)
+
+
+@app.cell
+def _(get_selected_state):
+    selected_sources = list(get_selected_state())
+    selected_source = selected_sources[0]
+    return selected_source, selected_sources
 
 
 @app.cell
@@ -491,26 +537,17 @@ def _(
 
 @app.cell
 def _(
-    add_time_label,
-    alt,
     bucket_dropdown,
-    con,
     custom_end_date,
     custom_start_date,
     datetime,
     dq,
     min_count_input,
     now_ms,
-    pd,
     preset_dropdown,
     routes_multiselect,
-    selected_sources_from_picker,
-    time_x,
     timezone,
-    utc_df,
 ):
-    selected_sources = selected_sources_from_picker
-    selected_source = selected_sources[0]
     selected_preset = preset_dropdown.value or "7d"
     requested_bucket = bucket_dropdown.value or "auto"
     selected_routes = list(routes_multiselect.value or [])
@@ -549,7 +586,35 @@ def _(
             custom_end_ms=c_end_ms,
             requested_bucket=requested_bucket,
         )
+    return (
+        bucket,
+        end_ms,
+        low_count_threshold,
+        range_error,
+        selected_routes,
+        start_ms,
+    )
 
+
+@app.cell
+def _(
+    add_time_label,
+    alt,
+    bucket,
+    con,
+    dq,
+    end_ms,
+    last_brush,
+    mo,
+    pd,
+    range_error,
+    selected_source,
+    selected_sources,
+    set_brush,
+    start_ms,
+    time_x,
+    utc_df,
+):
     releases_by_source = {
         src: (
             pd.DataFrame()
@@ -610,20 +675,80 @@ def _(
             layers.append(rst_layer)
         return alt.layer(*layers) if len(layers) > 1 else base_chart
 
+    def _parse_brush_ms(val: object) -> int | None:
+        if isinstance(val, (int, float)):
+            return int(val)
+        if isinstance(val, str):
+            try:
+                return int(pd.Timestamp(val, tz="UTC").timestamp() * 1000)
+            except ValueError:
+                return None
+        return None
+
+    def brushable_chart(
+        chart,
+        *,
+        source: str,
+        route: str | None = None,
+    ):
+        """Wraps an Altair chart with an x-axis drag brush that opens the drill-down."""
+        brush = alt.selection_interval(encodings=["x"], name="time_brush")
+        chart_with_brush = chart.add_params(brush)
+        holder: dict[str, object] = {}
+
+        def _on_change(_val: object) -> None:
+            widget = holder.get("w")
+            if widget is None:
+                return
+            sel = getattr(widget, "selections", None)
+            if not isinstance(sel, dict):
+                return
+            tb = sel.get("time_brush")
+            if not isinstance(tb, dict):
+                return
+            if not tb:
+                if last_brush["v"] is not None:
+                    last_brush["v"] = None
+                    set_brush(None)
+                return
+            for bounds in tb.values():
+                if isinstance(bounds, (list, tuple)) and len(bounds) == 2:
+                    t0 = _parse_brush_ms(bounds[0])
+                    t1 = _parse_brush_ms(bounds[1])
+                    if t0 is not None and t1 is not None:
+                        snapped = dq.snap_brush_range(
+                            t0, t1, bucket, start_ms, end_ms
+                        )
+                        if snapped is None:
+                            return
+                        lo, hi = snapped
+                        next_brush = {
+                            "source": source,
+                            "route": route,
+                            "start_ms": lo,
+                            "end_ms": hi,
+                        }
+                        if next_brush != last_brush["v"]:
+                            last_brush["v"] = next_brush
+                            set_brush(next_brush)
+                        return
+
+        widget = mo.ui.altair_chart(
+            chart_with_brush,
+            chart_selection=False,
+            legend_selection=False,
+            on_change=_on_change,
+        )
+        holder["w"] = widget
+        return widget
+
     return (
         add_markers,
-        bucket,
-        end_ms,
-        low_count_threshold,
-        range_error,
+        brushable_chart,
         releases_by_source,
         releases_df,
         restarts_by_source,
         restarts_df,
-        selected_routes,
-        selected_source,
-        selected_sources,
-        start_ms,
     )
 
 
@@ -631,6 +756,7 @@ def _(
 def _(
     add_markers,
     alt,
+    brushable_chart,
     bucket,
     con,
     dq,
@@ -721,7 +847,7 @@ def _(
                     _src,
                     mo.vstack(
                         [
-                            mo.ui.altair_chart(layered_res),
+                            brushable_chart(layered_res, source=_src),
                             mo.md(
                                 f"Markers in window: **{n_rel}** release(s), **{n_rst}** restart(s)."
                             ),
@@ -737,6 +863,7 @@ def _(
 def _(
     add_markers,
     alt,
+    brushable_chart,
     bucket,
     con,
     dq,
@@ -781,16 +908,25 @@ def _(
         if len(selected_sources) > 1:
             for route_name in all_lat_routes:
                 max_ms = 0.0
+                fallback_max_ms = 0.0
                 for _rlist in lat_rows_by_src.values():
                     for _r in _rlist:
                         if str(_r.get("name")) != route_name:
                             continue
+                        _is_faded = bool(_r.get("low_count")) or bool(
+                            _r.get("in_progress")
+                        )
                         for _col in ("p50_ms", "p90_ms", "p99_ms"):
                             _val = _r.get(_col)
-                            if _val is not None and float(_val) > max_ms:
-                                max_ms = float(_val)
-                if max_ms > 0:
-                    route_y_domains[route_name] = (0.0, round(max_ms * 1.05, 1))
+                            if _val is not None:
+                                _fval = float(_val)
+                                if _fval > fallback_max_ms:
+                                    fallback_max_ms = _fval
+                                if not _is_faded and _fval > max_ms:
+                                    max_ms = _fval
+                _effective_max = max_ms if max_ms > 0 else fallback_max_ms
+                if _effective_max >= 0.1:
+                    route_y_domains[route_name] = (0.0, round(_effective_max * 1.05, 1))
 
         lat_fade = (
             f"({vega_truthy('datum.low_count')} || {vega_truthy('datum.in_progress')})"
@@ -867,7 +1003,9 @@ def _(
                 )
                 if latency_sample_chart is None:
                     latency_sample_chart = layered_lat
-                route_cards.append(mo.ui.altair_chart(layered_lat))
+                route_cards.append(
+                    brushable_chart(layered_lat, source=_src, route=route_name)
+                )
 
             if len(selected_sources) == 1:
                 grid_rows = [
@@ -900,6 +1038,7 @@ def _(
     add_markers,
     alt,
     bar_chart,
+    brushable_chart,
     bucket,
     con,
     dq,
@@ -985,7 +1124,7 @@ def _(
                     height=300,
                 )
                 parts.append(
-                    mo.ui.altair_chart(
+                    brushable_chart(
                         add_markers(
                             route_chart,
                             tick_values=(
@@ -994,7 +1133,8 @@ def _(
                                 else None
                             ),
                             source=_src,
-                        )
+                        ),
+                        source=_src,
                     )
                 )
             else:
@@ -1167,7 +1307,7 @@ def _(
                 layered_bot = add_markers(share_chart, tick_values=w_ticks, source=_src)
                 if traffic_people_vs_bots_chart is None:
                     traffic_people_vs_bots_chart = layered_bot
-                parts.append(mo.ui.altair_chart(layered_bot))
+                parts.append(brushable_chart(layered_bot, source=_src))
             else:
                 parts.append(
                     mo.callout(
@@ -1194,6 +1334,7 @@ def _(
     alt,
     archived_set,
     bar_chart,
+    brushable_chart,
     bucket,
     con,
     dq,
@@ -1462,7 +1603,7 @@ def _(
                     _src,
                     mo.vstack(
                         [
-                            mo.ui.altair_chart(src_delay_chart),
+                            brushable_chart(src_delay_chart, source=_src),
                             details_accordion,
                         ]
                     ),
@@ -1514,6 +1655,49 @@ def _(
 
 
 @app.cell
+def _(mo):
+    drilldown_status_dropdown = mo.ui.dropdown(
+        options={
+            "All": "all",
+            "5xx errors": "5xx",
+            "4xx errors": "4xx",
+            "4xx + 5xx": "errors",
+            "Aborted only": "aborted",
+            "2xx OK": "2xx",
+        },
+        value="All",
+        label="Status",
+    )
+    drilldown_min_latency = mo.ui.number(
+        start=0,
+        stop=60_000,
+        step=50,
+        value=0,
+        label="Min latency (ms)",
+    )
+    drilldown_search = mo.ui.text(
+        value="",
+        placeholder="params or user agent...",
+        label="Search",
+    )
+    drilldown_sort_dropdown = mo.ui.dropdown(
+        options={
+            "Slowest first": "latency_desc",
+            "Most recent": "recent",
+            "Largest output": "output_desc",
+        },
+        value="Slowest first",
+        label="Sort",
+    )
+    return (
+        drilldown_min_latency,
+        drilldown_search,
+        drilldown_sort_dropdown,
+        drilldown_status_dropdown,
+    )
+
+
+@app.cell
 def _(health_tab, latency_tab, mo, resources_tab, traffic_tab):
     mo.ui.tabs(
         {
@@ -1524,6 +1708,277 @@ def _(health_tab, latency_tab, mo, resources_tab, traffic_tab):
         }
     )
     return ()
+
+
+@app.cell
+def _(
+    con,
+    datetime,
+    dq,
+    drilldown_min_latency,
+    drilldown_search,
+    drilldown_sort_dropdown,
+    drilldown_status_dropdown,
+    end_ms,
+    get_brush,
+    html_escape,
+    last_brush,
+    mo,
+    pd,
+    selected_routes,
+    selected_sources,
+    set_brush,
+    start_ms,
+    timezone,
+):
+    _brush = get_brush()
+    _brush_valid = (
+        isinstance(_brush, dict)
+        and str(_brush.get("source")) in selected_sources
+        and int(_brush["end_ms"]) >= start_ms
+        and int(_brush["start_ms"]) <= end_ms
+    )
+    if not _brush_valid:
+        drilldown_panel = mo.md(
+            "_Tip: click and drag across any chart above to drill into the requests in that time range._"
+        )
+    else:
+        assert isinstance(_brush, dict)
+        _b_src = str(_brush["source"])
+        _b_route = _brush.get("route")
+        _b_start_ms = max(start_ms, int(_brush["start_ms"]))
+        _b_end_ms = min(end_ms, int(_brush["end_ms"]))
+        _eff_routes = [str(_b_route)] if _b_route else (selected_routes or None)
+
+        _start_label = datetime.fromtimestamp(
+            _b_start_ms / 1000.0, tz=timezone.utc
+        ).strftime("%b %d %H:%M UTC")
+        _end_label = datetime.fromtimestamp(
+            _b_end_ms / 1000.0, tz=timezone.utc
+        ).strftime("%b %d %H:%M UTC")
+
+        def _clear_brush(_: object) -> None:
+            last_brush["v"] = None
+            set_brush(None)
+
+        _clear_btn = mo.ui.button(
+            label="Clear selection",
+            kind="neutral",
+            on_click=_clear_brush,
+        )
+        _route_badge = f" · route `{_b_route}`" if _b_route else ""
+        _header = mo.hstack(
+            [
+                mo.md(
+                    f"### Drill-down: `{_b_src}`{_route_badge} ({_start_label} – {_end_label})"
+                ),
+                _clear_btn,
+            ],
+            justify="space-between",
+            align="center",
+        )
+
+        _req_filters = mo.hstack(
+            [
+                drilldown_status_dropdown,
+                drilldown_min_latency,
+                drilldown_search,
+                drilldown_sort_dropdown,
+            ],
+            justify="start",
+            align="end",
+            wrap=True,
+        )
+
+        _status_filter = str(drilldown_status_dropdown.value or "all")
+        _min_lat = float(drilldown_min_latency.value or 0)
+        _search = str(drilldown_search.value or "")
+        _sort_by = str(drilldown_sort_dropdown.value or "latency_desc")
+
+        _summary = dq.query_inspector_summary(
+            con,
+            [_b_src],
+            _b_start_ms,
+            _b_end_ms,
+            routes=_eff_routes,
+            status_filter=_status_filter,
+            min_latency_ms=_min_lat if _min_lat > 0 else None,
+            search_text=_search or None,
+        )
+        _breakdowns = dq.query_inspector_breakdowns(
+            con,
+            [_b_src],
+            _b_start_ms,
+            _b_end_ms,
+            routes=_eff_routes,
+            status_filter=_status_filter,
+            min_latency_ms=_min_lat if _min_lat > 0 else None,
+            search_text=_search or None,
+        )
+        _samples = dq.query_inspector_samples(
+            con,
+            [_b_src],
+            _b_start_ms,
+            _b_end_ms,
+            routes=_eff_routes,
+            status_filter=_status_filter,
+            min_latency_ms=_min_lat if _min_lat > 0 else None,
+            search_text=_search or None,
+            sort_by=_sort_by,
+        )
+
+        _insp_css = (
+            "<style>"
+            ".insp-strip{display:flex;flex-wrap:wrap;gap:10px 20px;padding:8px 12px;"
+            "border-radius:8px;border:1px solid var(--border,#e2e8f0);"
+            "background:var(--muted,#f8fafc);font-size:13px;}"
+            ".insp-stat{display:flex;flex-direction:column;gap:1px;}"
+            ".insp-stat-label{font-size:11px;color:var(--muted-foreground,#64748b);text-transform:uppercase;letter-spacing:0.03em;}"
+            ".insp-stat-val{font-weight:600;color:var(--foreground,#0f172a);}"
+            ".insp-stat-err{color:#dc2626;}"
+            "</style>"
+        )
+
+        def _fmt_ms(val: object) -> str:
+            return f"{float(val):,.1f} ms" if isinstance(val, (int, float)) else "n/a"
+
+        _total = int(_summary["total_requests"])
+        _err5 = int(_summary["err_5xx"])
+        _err4 = int(_summary["err_4xx"])
+        _aborted = int(_summary["aborted_count"])
+        _err5_pct = (100.0 * _err5 / _total) if _total else 0.0
+        _aborted_pct = (100.0 * _aborted / _total) if _total else 0.0
+        _phases_str = (
+            f"{_fmt_ms(_summary['avg_lookup_ms'])} / "
+            f"{_fmt_ms(_summary['avg_ssr_ms'])} / "
+            f"{_fmt_ms(_summary['avg_flush_ms'])}"
+        )
+
+        _strip_html = (
+            f"{_insp_css}<div class='insp-strip'>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>Requests</span>"
+            f"<span class='insp-stat-val'>{_total:,}</span></div>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>p50 / p95 / p99</span>"
+            f"<span class='insp-stat-val'>{_fmt_ms(_summary['p50_ms'])} / "
+            f"{_fmt_ms(_summary['p95_ms'])} / {_fmt_ms(_summary['p99_ms'])}</span></div>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>Avg lookup / SSR / flush</span>"
+            f"<span class='insp-stat-val'>{html_escape(_phases_str)}</span></div>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>5xx</span>"
+            f"<span class='insp-stat-val{' insp-stat-err' if _err5 > 0 else ''}'>"
+            f"{_err5:,} ({_err5_pct:.1f}%)</span></div>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>4xx</span>"
+            f"<span class='insp-stat-val'>{_err4:,}</span></div>"
+            f"<div class='insp-stat'><span class='insp-stat-label'>Aborted</span>"
+            f"<span class='insp-stat-val'>{_aborted:,} ({_aborted_pct:.1f}%)</span></div>"
+            "</div>"
+        )
+
+        if _total == 0:
+            _body = mo.callout(
+                mo.md(
+                    "No `ApiCalls` rows in the selected range matching current filters."
+                ),
+                kind="neutral",
+            )
+        else:
+            _ua_df = pd.DataFrame(_breakdowns["by_user_agent"]).rename(
+                columns={
+                    "user_agent": "User Agent",
+                    "requests": "Reqs",
+                    "share_pct": "Share %",
+                    "p95_ms": "p95 ms",
+                    "err_5xx": "5xx",
+                    "no_sec_fetch_pct": "No Sec-Fetch %",
+                }
+            )
+            _signals_df = pd.DataFrame(_breakdowns["by_signals"]).rename(
+                columns={
+                    "status": "Status",
+                    "aborted": "Aborted",
+                    "ui": "UI",
+                    "fetch_mode": "Fetch mode",
+                    "fetch_site": "Fetch site",
+                    "short_build": "Build",
+                    "requests": "Reqs",
+                    "share_pct": "Share %",
+                    "p95_ms": "p95 ms",
+                }
+            )
+            _ua_tab = mo.vstack(
+                [
+                    mo.ui.table(_ua_df, selection=None, pagination=True, page_size=10),
+                    mo.accordion(
+                        {
+                            f"Signals & build breakdown ({len(_signals_df)})": mo.ui.table(
+                                _signals_df,
+                                selection=None,
+                                pagination=True,
+                                page_size=10,
+                            )
+                        }
+                    ),
+                ],
+                gap=0.5,
+            )
+
+            _params_df = pd.DataFrame(_breakdowns["by_params"]).rename(
+                columns={
+                    "route": "Route",
+                    "params": "Params",
+                    "requests": "Reqs",
+                    "share_pct": "Share %",
+                    "p95_ms": "p95 ms",
+                    "avg_output_kb": "Avg KB",
+                    "err_5xx": "5xx",
+                }
+            )
+            _params_tab = mo.ui.table(
+                _params_df, selection=None, pagination=True, page_size=10
+            )
+
+            _samples_df = pd.DataFrame(_samples)
+            _sample_cols = [
+                "time_utc",
+                "build",
+                "route",
+                "status",
+                "aborted",
+                "latency_ms",
+                "lookup_ms",
+                "ssr_ms",
+                "flush_ms",
+                "output_length",
+                "fetch_mode",
+                "fetch_site",
+                "params",
+                "user_agent",
+            ]
+            _samples_df = _samples_df[
+                [c for c in _sample_cols if c in _samples_df.columns]
+            ]
+            _requests_tab = mo.ui.table(
+                _samples_df, selection=None, pagination=True, page_size=15
+            )
+
+            _body = mo.ui.tabs(
+                {
+                    "User Agents": _ua_tab,
+                    "Routes & Params": _params_tab,
+                    "Requests": _requests_tab,
+                }
+            )
+
+        _panel_items = [_header, _req_filters, mo.md(_strip_html)]
+        if _b_route and _aborted > 0:
+            _panel_items.append(
+                mo.md(
+                    "_Note: Latency charts exclude aborted requests; drill-down includes them unless filtered._"
+                )
+            )
+        _panel_items.append(_body)
+        drilldown_panel = mo.vstack(_panel_items, gap=0.5)
+    mo.output.replace(drilldown_panel)
+    return (drilldown_panel,)
 
 
 if __name__ == "__main__":

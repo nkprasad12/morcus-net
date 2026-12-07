@@ -388,6 +388,7 @@ class TelemetryDashboardSmoke(unittest.TestCase):
                 self.assertIn("latency_tab", defs)
                 self.assertIn("traffic_tab", defs)
                 self.assertIn("health_tab", defs)
+                self.assertIn("drilldown_panel", defs)
                 self.assertTrue(outputs)
 
                 rendered_outputs = [
@@ -923,6 +924,199 @@ class TelemetryDashboardSmoke(unittest.TestCase):
         active_rows, archived_rows = dq.partition_status_rows(rows, archived)
         self.assertEqual([r["source"] for r in active_rows], ["prod", "dev-nc-rs"])
         self.assertEqual([r["source"] for r in archived_rows], ["old-vm", "dev-old"])
+
+    def test_inspector_spike_detection_and_breakdowns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            base_ms = 1794873600000  # 2026-11-17T00:00:00Z
+            raw_rows: list[dict[str, object]] = []
+
+            # 4 baseline hours with 10 normal browser requests each
+            for h in range(4):
+                for i in range(10):
+                    raw_rows.append(
+                        {
+                            "timestamp": base_ms + h * dq.HOUR_MS + i * 1000,
+                            "source": "prod",
+                            "build": "aaa11111",
+                            "name": "/dicts",
+                            "status": 200,
+                            "latencyMs": 40 + i,
+                            "outputLength": 4096,
+                            "userAgent": "Mozilla/5.0 Chrome/130",
+                            "params": "q=amo",
+                            "extras": {
+                                "ui": "v2",
+                                "fetchMode": "navigate",
+                                "fetchSite": "same-origin",
+                                "lookupComplete": 20.0,
+                                "sent": 35.0,
+                                "flushMs": 5.0,
+                            },
+                        }
+                    )
+
+            # Hour 4: Traffic spike (60 disguised bot requests with no Sec-Fetch headers)
+            for i in range(60):
+                raw_rows.append(
+                    {
+                        "timestamp": base_ms + 4 * dq.HOUR_MS + i * 500,
+                        "source": "prod",
+                        "build": "aaa11111",
+                        "name": "/library/work",
+                        "status": 200,
+                        "latencyMs": 55,
+                        "outputLength": 12000,
+                        "userAgent": "FakeCrawler/2.0",
+                        "params": f"id=work-{i % 3}",
+                        "extras": {"ui": "v2"},
+                    }
+                )
+
+            # Hour 5: Latency + 5xx spike on new build
+            for i in range(8):
+                raw_rows.append(
+                    {
+                        "timestamp": base_ms + 5 * dq.HOUR_MS + i * 1000,
+                        "source": "prod",
+                        "build": "bbb22222",
+                        "name": "/corpus/query",
+                        "status": 500 if i < 4 else 200,
+                        "latencyMs": 1200 + i * 50,
+                        "outputLength": 65536,
+                        "userAgent": "Mozilla/5.0 Chrome/130",
+                        "params": "q=heavy-regex",
+                        "extras": {
+                            "ui": "v2",
+                            "fetchMode": "cors",
+                            "fetchSite": "same-origin",
+                            "lookupComplete": 900.0,
+                            "sent": 1150.0,
+                            "flushMs": 50.0,
+                        },
+                    }
+                )
+
+            raw_path = root / "api.jsonl.gz"
+            with gzip.open(raw_path, "wt", encoding="utf-8") as fh:
+                for row in raw_rows:
+                    fh.write(json.dumps(row) + "\n")
+
+            parquet_dir = root / "parquet"
+            empty_dir = root / "empty"
+            telemetry_duckdb.rebuild_partition(
+                "ApiCalls",
+                [str(raw_path)],
+                parquet_dir / "source=prod/ApiCalls/dt=2026-11-17/data.parquet",
+            )
+            con = telemetry_duckdb.connect_with_views(parquet_dir, empty_dir=empty_dir)
+            try:
+                start_ms = base_ms
+                end_ms = base_ms + 6 * dq.HOUR_MS
+
+                # Inspect the traffic spike slice (hour 4)
+                bd = dq.query_inspector_breakdowns(
+                    con,
+                    ["prod"],
+                    base_ms + 4 * dq.HOUR_MS,
+                    base_ms + 5 * dq.HOUR_MS - 1,
+                )
+                self.assertEqual(bd["by_user_agent"][0]["user_agent"], "FakeCrawler/2.0")
+                self.assertEqual(bd["by_user_agent"][0]["requests"], 60)
+                self.assertEqual(bd["by_user_agent"][0]["no_sec_fetch_pct"], 100.0)
+
+                # Inspect 5xx + min_latency + search filters
+                summary = dq.query_inspector_summary(
+                    con,
+                    ["prod"],
+                    start_ms,
+                    end_ms,
+                    status_filter="5xx",
+                    min_latency_ms=1000,
+                    search_text="heavy-regex",
+                )
+                self.assertEqual(summary["total_requests"], 4)
+                self.assertEqual(summary["err_5xx"], 4)
+                self.assertAlmostEqual(summary["avg_lookup_ms"], 900.0)
+                self.assertAlmostEqual(summary["avg_ssr_ms"], 250.0)
+                self.assertAlmostEqual(summary["avg_flush_ms"], 50.0)
+
+                samples = dq.query_inspector_samples(
+                    con,
+                    ["prod"],
+                    start_ms,
+                    end_ms,
+                    status_filter="5xx",
+                    sort_by="latency_desc",
+                )
+                self.assertEqual(len(samples), 4)
+                self.assertEqual(samples[0]["build"], "bbb22222")
+                self.assertEqual(samples[0]["route"], "/corpus/query")
+                self.assertGreaterEqual(samples[0]["latency_ms"], samples[-1]["latency_ms"])
+
+                # ILIKE wildcards (% and _) are escaped literally
+                wildcard_summary = dq.query_inspector_summary(
+                    con,
+                    ["prod"],
+                    start_ms,
+                    end_ms,
+                    search_text="100%_literal",
+                )
+                self.assertEqual(wildcard_summary["total_requests"], 0)
+
+                # Empty sources returns 0 cleanly
+                empty_summary = dq.query_inspector_summary(
+                    con, [], start_ms, end_ms
+                )
+                self.assertEqual(empty_summary["total_requests"], 0)
+            finally:
+                con.close()
+
+        # Delta prefs merge preserves concurrent on-disk edits
+        merged, changed = dq.merge_archived_prefs(
+            saved={"old-vm", "cli-archived"},
+            prev_widget={"old-vm"},
+            next_widget={"old-vm"},
+        )
+        self.assertEqual(merged, {"old-vm", "cli-archived"})
+        self.assertFalse(changed)
+
+        merged2, changed2 = dq.merge_archived_prefs(
+            saved={"old-vm", "cli-archived"},
+            prev_widget={"old-vm"},
+            next_widget={"old-vm", "dev-old"},
+        )
+        self.assertEqual(merged2, {"old-vm", "cli-archived", "dev-old"})
+        self.assertTrue(changed2)
+
+        merged3, changed3 = dq.merge_archived_prefs(
+            saved={"old-vm", "cli-archived"},
+            prev_widget={"old-vm"},
+            next_widget=set(),
+        )
+        self.assertEqual(merged3, {"cli-archived"})
+        self.assertTrue(changed3)
+
+        # Brush snapping aligns to full UTC bucket bounds, clamps to window, and rejects disjoint ranges
+        t_win_start = 1794873600000  # 2026-11-17T00:00:00Z
+        t_win_end = t_win_start + 6 * dq.HOUR_MS
+        snapped = dq.snap_brush_range(
+            t_win_start + 15 * 60_000,
+            t_win_start + 75 * 60_000,
+            "hour",
+            t_win_start,
+            t_win_end,
+        )
+        self.assertEqual(snapped, (t_win_start, t_win_start + 2 * dq.HOUR_MS - 1))
+        self.assertIsNone(
+            dq.snap_brush_range(
+                t_win_start - 5 * dq.HOUR_MS,
+                t_win_start - 3 * dq.HOUR_MS,
+                "hour",
+                t_win_start,
+                t_win_end,
+            )
+        )
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import sys
 from typing import Any
 
 import duckdb
@@ -251,28 +252,94 @@ def sort_sources(sources: Sequence[str]) -> list[str]:
 def load_source_prefs(path: Path) -> set[str]:
     """Loads archived source names from a local JSON prefs file.
 
-    Returns an empty set if the file is missing or malformed.
+    Returns an empty set if the file is missing or malformed (logging a warning
+    on read/parse errors other than missing file).
     """
     try:
         raw = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return set()
+    except OSError as exc:
+        print(
+            f"[telemetry] Could not read source prefs at {path}: {exc}",
+            file=sys.stderr,
+        )
+        return set()
+    try:
         data = json.loads(raw)
-    except (OSError, ValueError):
+    except ValueError as exc:
+        print(
+            f"[telemetry] Ignoring malformed source prefs at {path}: {exc}",
+            file=sys.stderr,
+        )
         return set()
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not isinstance(data.get("archived"), list):
+        print(
+            f"[telemetry] Ignoring malformed source prefs at {path}: expected {{'archived': list}}.",
+            file=sys.stderr,
+        )
         return set()
-    archived = data.get("archived")
-    if not isinstance(archived, list):
-        return set()
-    return {s for s in archived if isinstance(s, str) and s}
+    return {s for s in data["archived"] if isinstance(s, str) and s}
 
 
 def save_source_prefs(path: Path, archived: Collection[str]) -> None:
     """Atomically writes archived source names to a local JSON prefs file."""
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"archived": sorted({s for s in archived if s})}
-    tmp_path = path.with_name(f"{path.name}.tmp-{os.getpid()}")
-    tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    os.replace(tmp_path, path)
+    tmp_path = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    try:
+        tmp_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp_path, path)
+    except OSError:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def merge_archived_prefs(
+    saved: Collection[str],
+    prev_widget: Collection[str],
+    next_widget: Collection[str],
+) -> tuple[set[str], bool]:
+    """Applies only the widget's add/remove delta onto on-disk ``saved`` prefs.
+
+    Prevents a plain selection toggle (where ``next_widget == prev_widget``)
+    from overwriting concurrent archive edits made in another tab or CLI.
+    Returns ``(merged_set, changed)``.
+    """
+    saved_set = set(saved)
+    prev_set = set(prev_widget)
+    next_set = set(next_widget)
+    added = next_set - prev_set
+    removed = prev_set - next_set
+    if not added and not removed:
+        return saved_set, False
+    merged = (saved_set | added) - removed
+    return merged, merged != saved_set
+
+
+def snap_brush_range(
+    raw_lo_ms: int,
+    raw_hi_ms: int,
+    bucket: str,
+    window_start_ms: int,
+    window_end_ms: int,
+) -> tuple[int, int] | None:
+    """Snaps a brushed ``[raw_lo_ms, raw_hi_ms]`` range to full UTC bucket bounds, clamped to the active window.
+
+    Returns ``None`` if the snapped range does not overlap ``[window_start_ms, window_end_ms]``.
+    """
+    b = validate_bucket(bucket)
+    lo_in, hi_in = (raw_lo_ms, raw_hi_ms) if raw_lo_ms <= raw_hi_ms else (raw_hi_ms, raw_lo_ms)
+    snapped_lo = floor_to_bucket_utc(lo_in, b)
+    snapped_hi = floor_to_bucket_utc(hi_in, b) + BUCKET_MS[b] - 1
+    if snapped_hi < window_start_ms or snapped_lo > window_end_ms:
+        return None
+    clamped_lo = max(window_start_ms, snapped_lo)
+    clamped_hi = min(window_end_ms, snapped_hi)
+    return clamped_lo, clamped_hi
 
 
 def build_source_dropdown_options(
@@ -826,3 +893,327 @@ def query_pipeline_status_rows(
             }
         )
     return out
+
+
+VALID_STATUS_FILTERS: tuple[str, ...] = (
+    "all",
+    "5xx",
+    "4xx",
+    "errors",
+    "aborted",
+    "2xx",
+)
+VALID_SAMPLE_SORTS: tuple[str, ...] = (
+    "latency_desc",
+    "recent",
+    "output_desc",
+)
+
+
+def _build_inspector_where(
+    sources: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    routes: Sequence[str] | None = None,
+    status_filter: str = "all",
+    min_latency_ms: float | None = None,
+    search_text: str | None = None,
+) -> tuple[str, list[Any]]:
+    """Builds a parameterized WHERE clause for Inspector queries over ``api_calls``."""
+    if not sources:
+        return "1 = 0", []
+    if status_filter not in VALID_STATUS_FILTERS:
+        raise ValueError(
+            f"Unsupported status_filter '{status_filter}': expected {VALID_STATUS_FILTERS}"
+        )
+
+    start_dt, end_dt = _utc_date_bounds(start_ms, end_ms)
+    src_placeholders = ", ".join(["?"] * len(sources))
+    clauses = [
+        f"source IN ({src_placeholders})",
+        "dt BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)",
+        "timestamp BETWEEN ? AND ?",
+    ]
+    params: list[Any] = [*sources, start_dt, end_dt, start_ms, end_ms]
+
+    if routes:
+        r_placeholders = ", ".join(["?"] * len(routes))
+        clauses.append(f"name IN ({r_placeholders})")
+        params.extend(routes)
+
+    if status_filter == "5xx":
+        clauses.append("status >= 500 AND status < 600")
+    elif status_filter == "4xx":
+        clauses.append("status >= 400 AND status < 500")
+    elif status_filter == "errors":
+        clauses.append("status >= 400")
+    elif status_filter == "aborted":
+        clauses.append("aborted = true")
+    elif status_filter == "2xx":
+        clauses.append("status >= 200 AND status < 300")
+
+    if min_latency_ms is not None and min_latency_ms > 0:
+        clauses.append("latency_ms >= ?")
+        params.append(float(min_latency_ms))
+
+    cleaned_search = (search_text or "").strip()
+    if cleaned_search:
+        escaped = (
+            cleaned_search.replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+        )
+        like_pat = f"%{escaped}%"
+        clauses.append(
+            "(COALESCE(CAST(params AS VARCHAR), '') ILIKE ? ESCAPE '\\' "
+            "OR COALESCE(user_agent, '') ILIKE ? ESCAPE '\\')"
+        )
+        params.extend([like_pat, like_pat])
+
+    return " AND ".join(clauses), params
+
+
+def query_inspector_summary(
+    con: duckdb.DuckDBPyConnection,
+    sources: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    routes: Sequence[str] | None = None,
+    status_filter: str = "all",
+    min_latency_ms: float | None = None,
+    search_text: str | None = None,
+) -> dict[str, Any]:
+    """Returns summary latency, error, abort, and phase timing stats for the filtered slice."""
+    where_sql, params = _build_inspector_where(
+        sources,
+        start_ms,
+        end_ms,
+        routes=routes,
+        status_filter=status_filter,
+        min_latency_ms=min_latency_ms,
+        search_text=search_text,
+    )
+    row = con.execute(
+        f"""
+        SELECT
+            COUNT(*)::BIGINT AS total_requests,
+            ROUND(QUANTILE_CONT(latency_ms, 0.50) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p50_ms,
+            ROUND(QUANTILE_CONT(latency_ms, 0.95) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p95_ms,
+            ROUND(QUANTILE_CONT(latency_ms, 0.99) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p99_ms,
+            COUNT(*) FILTER (WHERE status >= 400 AND status < 500)::BIGINT AS err_4xx,
+            COUNT(*) FILTER (WHERE status >= 500 AND status < 600)::BIGINT AS err_5xx,
+            COUNT(*) FILTER (WHERE aborted)::BIGINT AS aborted_count,
+            ROUND(AVG(lookup_complete_ms), 1) AS avg_lookup_ms,
+            ROUND(AVG(ssr_ms), 1) AS avg_ssr_ms,
+            ROUND(AVG(flush_ms), 1) AS avg_flush_ms
+        FROM api_calls
+        WHERE {where_sql}
+        """,
+        params,
+    ).fetchone()
+    if not row:
+        return {
+            "total_requests": 0,
+            "p50_ms": None,
+            "p95_ms": None,
+            "p99_ms": None,
+            "err_4xx": 0,
+            "err_5xx": 0,
+            "aborted_count": 0,
+            "avg_lookup_ms": None,
+            "avg_ssr_ms": None,
+            "avg_flush_ms": None,
+        }
+    return {
+        "total_requests": int(row[0] or 0),
+        "p50_ms": float(row[1]) if row[1] is not None else None,
+        "p95_ms": float(row[2]) if row[2] is not None else None,
+        "p99_ms": float(row[3]) if row[3] is not None else None,
+        "err_4xx": int(row[4] or 0),
+        "err_5xx": int(row[5] or 0),
+        "aborted_count": int(row[6] or 0),
+        "avg_lookup_ms": float(row[7]) if row[7] is not None else None,
+        "avg_ssr_ms": float(row[8]) if row[8] is not None else None,
+        "avg_flush_ms": float(row[9]) if row[9] is not None else None,
+    }
+
+
+def query_inspector_breakdowns(
+    con: duckdb.DuckDBPyConnection,
+    sources: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    routes: Sequence[str] | None = None,
+    status_filter: str = "all",
+    min_latency_ms: float | None = None,
+    search_text: str | None = None,
+    limit: int = 15,
+) -> dict[str, list[dict[str, Any]]]:
+    """Returns top-N grouped breakdowns by user agent, route+params, and signals/build."""
+    where_sql, params = _build_inspector_where(
+        sources,
+        start_ms,
+        end_ms,
+        routes=routes,
+        status_filter=status_filter,
+        min_latency_ms=min_latency_ms,
+        search_text=search_text,
+    )
+
+    by_ua = _fetch_dicts(
+        con.execute(
+            f"""
+            WITH filtered AS (
+                SELECT * FROM api_calls WHERE {where_sql}
+            ),
+            total AS (SELECT COUNT(*)::DOUBLE AS n FROM filtered)
+            SELECT
+                COALESCE(NULLIF(user_agent, ''), '(empty)') AS user_agent,
+                COUNT(*)::BIGINT AS requests,
+                ROUND(100.0 * COUNT(*) / NULLIF((SELECT n FROM total), 0), 1) AS share_pct,
+                ROUND(QUANTILE_CONT(latency_ms, 0.95) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p95_ms,
+                COUNT(*) FILTER (WHERE status >= 500 AND status < 600)::BIGINT AS err_5xx,
+                ROUND(
+                    100.0 * COUNT(*) FILTER (WHERE fetch_mode IS NULL AND fetch_site IS NULL)
+                    / NULLIF(COUNT(*), 0),
+                    0
+                ) AS no_sec_fetch_pct
+            FROM filtered
+            GROUP BY 1
+            ORDER BY requests DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        )
+    )
+
+    by_params = _fetch_dicts(
+        con.execute(
+            f"""
+            WITH filtered AS (
+                SELECT * FROM api_calls WHERE {where_sql}
+            ),
+            total AS (SELECT COUNT(*)::DOUBLE AS n FROM filtered)
+            SELECT
+                COALESCE(name, '(unknown)') AS route,
+                COALESCE(NULLIF(CAST(params AS VARCHAR), ''), '(none)') AS params,
+                COUNT(*)::BIGINT AS requests,
+                ROUND(100.0 * COUNT(*) / NULLIF((SELECT n FROM total), 0), 1) AS share_pct,
+                ROUND(QUANTILE_CONT(latency_ms, 0.95) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p95_ms,
+                ROUND(AVG(output_length) / 1024.0, 1) AS avg_output_kb,
+                COUNT(*) FILTER (WHERE status >= 500 AND status < 600)::BIGINT AS err_5xx
+            FROM filtered
+            GROUP BY 1, 2
+            ORDER BY requests DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        )
+    )
+
+    by_signals = _fetch_dicts(
+        con.execute(
+            f"""
+            WITH filtered AS (
+                SELECT * FROM api_calls WHERE {where_sql}
+            ),
+            total AS (SELECT COUNT(*)::DOUBLE AS n FROM filtered)
+            SELECT
+                status,
+                aborted,
+                COALESCE(ui, '(none)') AS ui,
+                COALESCE(fetch_mode, '(none)') AS fetch_mode,
+                COALESCE(fetch_site, '(none)') AS fetch_site,
+                COALESCE(SUBSTRING(build, 1, 8), '(none)') AS short_build,
+                COUNT(*)::BIGINT AS requests,
+                ROUND(100.0 * COUNT(*) / NULLIF((SELECT n FROM total), 0), 1) AS share_pct,
+                ROUND(QUANTILE_CONT(latency_ms, 0.95) FILTER (WHERE latency_ms IS NOT NULL), 1) AS p95_ms
+            FROM filtered
+            GROUP BY 1, 2, 3, 4, 5, 6
+            ORDER BY requests DESC
+            LIMIT ?
+            """,
+            [*params, limit],
+        )
+    )
+
+    return {
+        "by_user_agent": by_ua,
+        "by_params": by_params,
+        "by_signals": by_signals,
+    }
+
+
+def query_inspector_samples(
+    con: duckdb.DuckDBPyConnection,
+    sources: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    routes: Sequence[str] | None = None,
+    status_filter: str = "all",
+    min_latency_ms: float | None = None,
+    search_text: str | None = None,
+    sort_by: str = "latency_desc",
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Returns individual ``api_calls`` sample rows with phase timings and request details."""
+    if sort_by not in VALID_SAMPLE_SORTS:
+        raise ValueError(
+            f"Unsupported sort_by '{sort_by}': expected {VALID_SAMPLE_SORTS}"
+        )
+    where_sql, params = _build_inspector_where(
+        sources,
+        start_ms,
+        end_ms,
+        routes=routes,
+        status_filter=status_filter,
+        min_latency_ms=min_latency_ms,
+        search_text=search_text,
+    )
+    order_sql = {
+        "latency_desc": "latency_ms DESC NULLS LAST, timestamp DESC",
+        "recent": "timestamp DESC",
+        "output_desc": "output_length DESC NULLS LAST, timestamp DESC",
+    }[sort_by]
+
+    rows = _fetch_dicts(
+        con.execute(
+            f"""
+            SELECT
+                ts AT TIME ZONE 'UTC' AS ts_utc,
+                source,
+                COALESCE(SUBSTRING(build, 1, 8), '') AS build,
+                name AS route,
+                status,
+                aborted,
+                ROUND(latency_ms, 1) AS latency_ms,
+                ROUND(lookup_complete_ms, 1) AS lookup_ms,
+                ROUND(ssr_ms, 1) AS ssr_ms,
+                ROUND(flush_ms, 1) AS flush_ms,
+                input_length,
+                output_length,
+                COALESCE(fetch_mode, '') AS fetch_mode,
+                COALESCE(fetch_site, '') AS fetch_site,
+                COALESCE(ui, '') AS ui,
+                COALESCE(CAST(params AS VARCHAR), '') AS params,
+                COALESCE(user_agent, '') AS user_agent
+            FROM api_calls
+            WHERE {where_sql}
+            ORDER BY {order_sql}
+            LIMIT ?
+            """,
+            [*params, limit],
+        )
+    )
+    for r in rows:
+        ts_val = r.pop("ts_utc", None)
+        r["time_utc"] = (
+            ts_val.strftime("%b %d %H:%M:%S")
+            if isinstance(ts_val, datetime)
+            else ""
+        )
+    return rows
