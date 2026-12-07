@@ -36,6 +36,10 @@
  * - `extras.fetchMode` / `fetchSite`: raw `Sec-Fetch-Mode` / `Sec-Fetch-Site`.
  *   Deliberately not a derived "No-JS" flag: that heuristic has false
  *   positives (new tabs, JS not loaded yet), so it belongs at query time.
+ * - `extras.noAcceptLang`: `true` when `Accept-Language` is absent or blank.
+ * - `extras.noChUa` / `chUaMismatch`: sparse client-hint coherence flags for
+ *   non-iOS Chromium UAs (`Chrome/90+`); set when `Sec-CH-UA` is missing or
+ *   does not advertise the UA's major version.
  * - `extras.versioned`: `"current"` / `"stale"` when the URL carries `?v=`.
  *   Not a cache hit rate: immutable hits never reach the server.
  * - `extras.paramsTruncated`: a `params` cap fired. Legitimate requests never
@@ -339,6 +343,8 @@ function buildRow(
   if (fetchMode !== undefined) extras.fetchMode = fetchMode;
   const fetchSite = req.get("Sec-Fetch-Site");
   if (fetchSite !== undefined) extras.fetchSite = fetchSite;
+  const userAgent = req.get("User-Agent");
+  addHeaderSignals(req, userAgent, extras);
   if (req.query.v !== undefined) {
     const buildVersion = getBuildVersion();
     extras.versioned =
@@ -361,7 +367,7 @@ function buildRow(
       typeof uncompressedOverride === "number"
         ? uncompressedOverride
         : state.outputLength,
-    userAgent: req.get("User-Agent"),
+    userAgent,
     extras,
   };
   if (hasRequestBody(method)) {
@@ -386,6 +392,37 @@ function buildRow(
     if (truncated) extras.paramsTruncated = true;
   }
   return row;
+}
+
+const CHROME_UA_RE = /\bChrome\/(\d+)\./;
+const IOS_WEBKIT_RE = /\b(?:iPhone|iPad|iPod)\b/i;
+
+/**
+ * Adds sparse passive header-coherence signals to `extras` (omitted on normal
+ * browser traffic). Real browsers send `Accept-Language`, and non-iOS Chromium
+ * 90+ sends `Sec-CH-UA` with a matching major version over HTTPS.
+ */
+function addHeaderSignals(
+  req: Request,
+  userAgent: string | undefined,
+  extras: Record<string, unknown>
+): void {
+  if (!req.get("Accept-Language")?.trim()) {
+    extras.noAcceptLang = true;
+  }
+  if (userAgent === undefined || IOS_WEBKIT_RE.test(userAgent)) {
+    return;
+  }
+  const match = CHROME_UA_RE.exec(userAgent);
+  if (match === null) return;
+  const major = Number(match[1]);
+  if (!Number.isFinite(major) || major < 90) return;
+  const chUa = req.get("Sec-CH-UA")?.trim();
+  if (!chUa) {
+    extras.noChUa = true;
+  } else if (!chUa.includes(`;v="${major}"`)) {
+    extras.chUaMismatch = true;
+  }
 }
 
 function logRow(telemetry: Promise<TelemetryLogger>, row: ApiCallData): void {

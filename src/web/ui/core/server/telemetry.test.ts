@@ -413,6 +413,67 @@ describe("telemetryMiddleware", () => {
     });
     expect(rows[0].extras?.paramsTruncated).toBeUndefined();
   });
+
+  test("logs sparse header-coherence signals for Accept-Language and Sec-CH-UA", async () => {
+    const chromeUa =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+
+    // Normal Chrome with Accept-Language and matching Sec-CH-UA: no flags.
+    await request(app)
+      .get("/dicts?q=amo")
+      .set("User-Agent", chromeUa)
+      .set("Accept-Language", "en-US,en;q=0.9")
+      .set(
+        "Sec-CH-UA",
+        '"Chromium";v="142", "Google Chrome";v="142", "Not.A/Brand";v="24"'
+      );
+
+    // Spoofed Chrome missing Accept-Language and Sec-CH-UA.
+    await request(app).get("/dicts?q=atque").set("User-Agent", chromeUa);
+
+    // Spoofed Chrome with mismatched Sec-CH-UA major version.
+    await request(app)
+      .get("/dicts?q=atque")
+      .set("User-Agent", chromeUa)
+      .set("Accept-Language", "en-US")
+      .set("Sec-CH-UA", '"Chromium";v="136", "Google Chrome";v="136"');
+
+    // Firefox / Safari / iOS Chrome: never flagged for missing Sec-CH-UA.
+    await request(app)
+      .get("/dicts?q=amo")
+      .set(
+        "User-Agent",
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:138.0) Gecko/20100101 Firefox/138.0"
+      )
+      .set("Accept-Language", "en-US");
+    await request(app)
+      .get("/dicts?q=amo")
+      .set(
+        "User-Agent",
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0.0.0 Mobile/15E148 Safari/604.1"
+      )
+      .set("Accept-Language", "en-US");
+
+    await settle();
+
+    expect(rows).toHaveLength(5);
+    expect(rows[0].extras?.noAcceptLang).toBeUndefined();
+    expect(rows[0].extras?.noChUa).toBeUndefined();
+    expect(rows[0].extras?.chUaMismatch).toBeUndefined();
+
+    expect(rows[1].extras?.noAcceptLang).toBe(true);
+    expect(rows[1].extras?.noChUa).toBe(true);
+    expect(rows[1].extras?.chUaMismatch).toBeUndefined();
+
+    expect(rows[2].extras?.noAcceptLang).toBeUndefined();
+    expect(rows[2].extras?.noChUa).toBeUndefined();
+    expect(rows[2].extras?.chUaMismatch).toBe(true);
+
+    expect(rows[3].extras?.noAcceptLang).toBeUndefined();
+    expect(rows[3].extras?.noChUa).toBeUndefined();
+    expect(rows[4].extras?.noAcceptLang).toBeUndefined();
+    expect(rows[4].extras?.noChUa).toBeUndefined();
+  });
 });
 
 describe("requestTimer", () => {

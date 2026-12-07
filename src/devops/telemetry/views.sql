@@ -28,6 +28,18 @@ SELECT
   extras->>'$.versioned' AS versioned,
   extras->>'$.fetchMode' AS fetch_mode,
   extras->>'$.fetchSite' AS fetch_site,
+  COALESCE(
+    TRY_CAST(extras->>'$.noAcceptLang' AS BOOLEAN),
+    false
+  ) AS no_accept_lang,
+  COALESCE(
+    TRY_CAST(extras->>'$.noChUa' AS BOOLEAN),
+    false
+  ) AS no_ch_ua,
+  COALESCE(
+    TRY_CAST(extras->>'$.chUaMismatch' AS BOOLEAN),
+    false
+  ) AS ch_ua_mismatch,
   TRY_CAST(extras->>'$.sent' AS DOUBLE) AS sent_ms,
   TRY_CAST(extras->>'$.end' AS DOUBLE) AS end_ms,
   TRY_CAST(extras->>'$.lookupComplete' AS DOUBLE) AS lookup_complete_ms,
