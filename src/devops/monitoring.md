@@ -65,28 +65,7 @@ R2 Access Key IDs and Secret Access Keys are normally hex, so usually nothing ne
 
 # Telemetry v2 (Object Storage Spool)
 
-When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) writes `ApiCalls` and `ServerHealth` JSONL segments to `/morcus/logs/telemetry-spool/<DB_SOURCE>/` (`$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` on the host) and uploads gzipped segments hourly to S3/R2.
-
-## Enabling on an existing VM
-
-Because deployments manage their own `docker-compose.yaml`, `vm_setup.sh`, and `.env`, apply these manual steps once on the VM:
-
-1. Create the spool directory owned by UID 1000. Note that `$LOGS_DIR` is defined in the VM's `.env`, not the shell—if it is unset in your shell, `install -d "$LOGS_DIR/telemetry-spool"` silently creates `/telemetry-spool` at `/` and the server fails with `EACCES: permission denied, mkdir '/morcus/logs/telemetry-spool'`:
-
-   ```bash
-   LOGS_DIR=$(readlink -f "$(grep -E '^LOGS_DIR=' .env | cut -d= -f2- | tr -d '"')")
-   sudo install -d -o 1000 -g 1000 "$LOGS_DIR/telemetry-spool"
-   ```
-
-   Alternatively, copy the updated `src/devops/vm_setup.sh` to the VM and re-run it (the VM's existing `vm_setup.sh` is managed by hand and stale, like `docker-compose.yaml`).
-
-2. Copy the updated `src/devops/docker-compose.yaml` to the VM (adds the `${LOGS_DIR}:/morcus/logs:rw` mount, `TELEMETRY_STORAGE_URI`, `TELEMETRY_SPOOL_MAX_MB`, and `stop_grace_period: 30s` to `prod` and `dev`).
-3. Set `TELEMETRY_STORAGE_URI` in `.env` using token (a) from [R2 setup](#r2-setup-one-time).
-4. Recreate the containers:
-
-   ```bash
-   docker compose up -d
-   ```
+When `TELEMETRY_STORAGE_URI` is set in `.env`, the web server (`prod` / `dev`) writes `ApiCalls` and `ServerHealth` JSONL segments to `/morcus/logs/telemetry-spool/<DB_SOURCE>/` (`$LOGS_DIR/telemetry-spool/<DB_SOURCE>/` on the host) and uploads gzipped segments hourly to S3/R2. The one-shot `init-logs` service in `docker-compose.yaml` automatically prepares `$LOGS_DIR/telemetry-spool` owned by UID 1000 before `prod` and `dev` start.
 
 > [!NOTE]
 > S3TelemetrySink only initializes once at server startup. If it failed to initialize (for example because of permissions or a missing mount) and you fix the host directory, run `docker compose restart dev prod` so the server initializes the sink.
@@ -110,6 +89,8 @@ docker compose run --rm prod node build/telemetry_drain.js
 ```
 
 `telemetry_drain.js` exits non-zero if any segment or quarantined file remains un-uploaded. Pass `--force` only after confirming `prod` and `dev` are stopped if you need to force-close an `open--*` segment with a fresh lease.
+
+When setting up the replacement VM, keep the same `DB_TAG` in `.env` if you want its telemetry to continue under the same `source` (`prod` uses `DB_TAG`, `dev` uses `dev-<DB_TAG>`).
 
 ## Local Telemetry CLI & Dashboard Checks
 

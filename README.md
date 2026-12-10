@@ -107,23 +107,28 @@ Note that the `latest` tag is not used.
 
 This guide assumes you are using a Linux machine with the following prerequisites:
 
-1. The Docker CLI has been installed.
+1. The Docker CLI and Git (≥ 2.27) have been installed.
 2. Your SSL certificate and private key files are on the machine.
 
-Run the following command and follow the resulting directions to:
+Run the following command in your deployment directory (e.g. `~/morcus`) and follow the resulting directions to:
 
-1. Create or download all required configuration files
-2. Start containers for a prod Morcus instance, a dev Morcus instance, a reverse proxy, and a job that updates all containers.
-3. (Optionally) add a cron job to restart all containers on reboot.
+1. Clone a sparse checkout of `src/devops` into `./repo/` (tracking `main`) and symlink `docker-compose.yaml`, `vm_setup.sh`, and `vm_update.sh` into the deployment directory.
+2. Copy `.env.template` to `.env` for local configuration.
+3. Start containers for a prod Morcus instance, a dev Morcus instance, a reverse proxy, and a job that updates all containers.
+4. (Optionally) add a cron job to restart all containers on reboot.
 
+```bash
+git clone --filter=blob:none --no-checkout --branch main https://github.com/nkprasad12/morcus-net.git repo && \
+git -C repo sparse-checkout set --cone src/devops && \
+git -C repo checkout && \
+ln -sf repo/src/devops/docker-compose.yaml docker-compose.yaml && \
+ln -sf repo/src/devops/vm_setup.sh vm_setup.sh && \
+ln -sf repo/src/devops/vm_update.sh vm_update.sh && \
+([ -e .env ] || cp repo/src/devops/.env.template .env) && \
+echo -e "\n\nSetup files ready. Open '.env' and follow the instructions, then run './vm_setup.sh'."
 ```
-MORCUS_REPO=https://raw.githubusercontent.com/nkprasad12/morcus-net/dev/src/devops && \
-curl $MORCUS_REPO/docker-compose.yaml -o docker-compose.yaml && \
-curl $MORCUS_REPO/vm_setup.sh -o vm_setup.sh && chmod +x vm_setup.sh && \
-curl $MORCUS_REPO/.env.template -o .env && \
-echo -e "\n\nSetup files downloaded. Open '.env' and follow the instructions." ; \
-unset MORCUS_REPO
-```
+
+To pull future compose/script updates without overwriting local edits, run `./vm_update.sh`. For local Compose customizations, use a `docker-compose.override.yaml` file rather than editing the symlinked `docker-compose.yaml`.
 
 By default, the `main-latest` tag will be used for the production instance. For ARM-based systems, you should specify `PROD_TAG=main-latest-arm` in the `.env` file to use the ARM image.
 

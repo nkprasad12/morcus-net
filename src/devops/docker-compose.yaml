@@ -5,6 +5,24 @@
 #   - Changes here should only add robustness (e.g. `init`, `restart`), and
 #     should also work with older images, so that rollbacks stay safe.
 services:
+  init-logs:
+    # One-shot helper that prepares the host telemetry spool directory owned by
+    # UID 1000 before `prod`/`dev` start, so no host-side `sudo` step is needed.
+    # Reuses the tiny `morcus-proxy` image so this exited container never pins
+    # old multi-GB `morcus` images when Watchtower runs cleanup. Intentionally
+    # omits the Watchtower label, and stays non-fatal so telemetry issues can
+    # never block HTTP serving.
+    image: "${CONTAINER_REGISTRY}morcus-proxy:latest"
+    user: "0:0"
+    entrypoint:
+      - sh
+      - -c
+      - "mkdir -p /morcus/logs/telemetry-spool && chown 1000:1000 /morcus/logs/telemetry-spool || echo 'WARN: could not prepare telemetry-spool' >&2"
+    command: []
+    volumes:
+      - "${LOGS_DIR:?err}:/morcus/logs:rw"
+    restart: "no"
+
   proxy:
     image: "${CONTAINER_REGISTRY}morcus-proxy:latest"
     ports:
@@ -50,6 +68,9 @@ services:
 
   dev:
     image: "${CONTAINER_REGISTRY}morcus:${STAGING_TAG}"
+    depends_on:
+      init-logs:
+        condition: service_completed_successfully
     environment:
       DB_SOURCE: "dev-${DB_TAG}"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"
@@ -74,6 +95,9 @@ services:
 
   prod:
     image: "${CONTAINER_REGISTRY}morcus:${PROD_TAG:-main-latest}"
+    depends_on:
+      init-logs:
+        condition: service_completed_successfully
     environment:
       DB_SOURCE: "${DB_TAG:-prod}"
       GITHUB_TOKEN: "${GITHUB_TOKEN}"

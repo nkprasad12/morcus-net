@@ -25,10 +25,6 @@ mkdir -p "$LOGS_DIR"
 touch "$LOGS_DIR"/access.log
 touch "$LOGS_DIR"/error.log
 
-SPOOL_DIR="$LOGS_DIR/telemetry-spool"
-echo "Creating the telemetry spool directory $SPOOL_DIR (owned by UID 1000; may ask for sudo)."
-sudo install -d -o 1000 -g 1000 "$SPOOL_DIR"
-
 docker compose up -d
 echo -e "\nStarted services successfully with 'docker compose up -d'
 Use 'docker compose logs' to view logs, or 'docker compose down' to stop.\n"
