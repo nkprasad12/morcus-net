@@ -26,10 +26,13 @@ services:
   proxy:
     image: "${CONTAINER_REGISTRY}morcus-proxy:latest"
     ports:
-      - "0.0.0.0:443:443"
-      # If `HTTP_PORT` is not specified, this will duplicate the above entry
-      # and be a no-op.
-      - "0.0.0.0:${HTTP_PORT:-443}:${HTTP_PORT:-443}"
+      # When `HTTP_ONLY_PORT` is set (e.g. `127.0.0.1:8080`), both entries
+      # resolve to `${HTTP_ONLY_PORT}:443` (deduped) so host port 443 is never
+      # bound and morcus-proxy serves plain HTTP on container port 443.
+      - "${HTTP_ONLY_PORT:-0.0.0.0:443}:443"
+      # If `HTTP_PORT` is not specified, this duplicates the above entry and is
+      # a no-op. Do not set both `HTTP_ONLY_PORT` and `HTTP_PORT`.
+      - "${HTTP_ONLY_PORT:-0.0.0.0:${HTTP_PORT:-443}}:${HTTP_PORT:-443}"
     environment:
       PROD_HOST_NAMES: "${PROD_HOST_NAMES:?err}"
       DEV_HOST_NAMES: "${DEV_HOST_NAMES:?err}"
@@ -39,6 +42,7 @@ services:
       # inside the container but the port is not mapped to any host port so the
       # traffic won't go through.
       HTTP_PORT: ${HTTP_PORT:-80}
+      HTTP_ONLY_PORT: "${HTTP_ONLY_PORT:-}"
     volumes:
       - "${LOGS_DIR:?err}/access.log:/morcus/access.log:rw"
       - "${LOGS_DIR:?err}/error.log:/morcus/error.log:rw"
@@ -137,6 +141,6 @@ services:
 
 secrets:
   ssl_cert:
-    file: "${SSL_CERT:?err}"
+    file: "${SSL_CERT:-/dev/null}"
   ssl_private_key:
-    file: "${SSL_PRIVATE_KEY:?err}"
+    file: "${SSL_PRIVATE_KEY:-/dev/null}"

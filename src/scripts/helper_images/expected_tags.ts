@@ -21,7 +21,7 @@ export const EXPECTED_IMAGES: Readonly<Record<HelperImageName, ExpectedImage>> =
   {
     "morcus-proxy": {
       files: ["Dockerfile", "nginx.conf"],
-      tag: "tree-6351ce0cd1aeaccf34f7ba2658344729b3f98eaf",
+      tag: "tree-fc290457dad92494ee46e8413e5becd1a67bcb1e",
     },
     "morcus-latincy": {
       files: ["Dockerfile", "__init__.py", "latincy_server.py"],

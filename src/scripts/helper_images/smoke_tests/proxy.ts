@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { Agent as HttpAgent, request as httpRequest } from "node:http";
 import { Agent, request as httpsRequest } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,6 +85,33 @@ function httpsGetInsecure(
       }
     );
     req.on("timeout", () => req.destroy(new Error("HTTPS request timed out")));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+function httpGet(
+  url: string,
+  hostHeader: string,
+  timeoutMs = 5000
+): Promise<{ statusCode: number; body: string }> {
+  const agent = new HttpAgent({ keepAlive: false });
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(
+      url,
+      { agent, headers: { Host: hostHeader }, timeout: timeoutMs },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            body: Buffer.concat(chunks).toString("utf8"),
+          })
+        );
+      }
+    );
+    req.on("timeout", () => req.destroy(new Error("HTTP request timed out")));
     req.on("error", reject);
     req.end();
   });
@@ -208,7 +237,15 @@ export async function smokeTestProxy(imageRef: string): Promise<void> {
   const errorLog = join(tmpDir, "error.log");
 
   // Clean up any leftover containers/network from an interrupted local run.
-  tryRun("docker", ["rm", "-f", "proxy-test", "prod", "dev"]);
+  tryRun("docker", [
+    "rm",
+    "-f",
+    "proxy-test",
+    "proxy-test-http",
+    "proxy-test-missing-cert",
+    "prod",
+    "dev",
+  ]);
   tryRun("docker", ["network", "rm", "proxy-test-net"]);
 
   try {
@@ -385,9 +422,139 @@ export async function smokeTestProxy(imageRef: string): Promise<void> {
       `morcus-proxy resolved newly started dev in ${devPoll.elapsedMs}ms.`
     );
 
+    // 5. HTTP-only mode (`HTTP_ONLY_PORT` + `/dev/null` secrets).
+    const httpAccessLog = join(tmpDir, "http-access.log");
+    const httpErrorLog = join(tmpDir, "http-error.log");
+    writeFileSync(httpAccessLog, "");
+    writeFileSync(httpErrorLog, "");
+    run("docker", [
+      "run",
+      "-d",
+      "--name",
+      "proxy-test-http",
+      "--network",
+      "proxy-test-net",
+      "-p",
+      "127.0.0.1:8080:443",
+      "-e",
+      "PROD_HOST_NAMES=prod.test",
+      "-e",
+      "DEV_HOST_NAMES=dev.test",
+      "-e",
+      "HTTP_PORT=80",
+      "-e",
+      "HTTP_ONLY_PORT=127.0.0.1:8080",
+      "-v",
+      "/dev/null:/run/secrets/ssl_cert:ro",
+      "-v",
+      "/dev/null:/run/secrets/ssl_private_key:ro",
+      "-v",
+      `${httpAccessLog}:/morcus/access.log:rw`,
+      "-v",
+      `${httpErrorLog}:/morcus/error.log:rw`,
+      imageRef,
+    ]);
+
+    let httpRes: { statusCode: number; body: string } | null = null;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      try {
+        httpRes = await httpGet("http://127.0.0.1:8080/", "prod.test");
+        if (httpRes.statusCode === 200) {
+          break;
+        }
+      } catch {
+        // Retry while container finishes starting.
+      }
+      await sleep(500);
+    }
+    if (
+      httpRes === null ||
+      httpRes.statusCode !== 200 ||
+      !httpRes.body.startsWith("ok-from-prod")
+    ) {
+      throw new Error(
+        `HTTP-only proxy check failed; got ${JSON.stringify(httpRes)}. logs:\n${
+          tryRun("docker", ["logs", "proxy-test-http"]) ?? ""
+        }`
+      );
+    }
+
+    // Unknown Host must be dropped with nginx 444 (closed without response).
+    let unknownHostSucceeded = false;
+    try {
+      const unknownRes = await httpGet(
+        "http://127.0.0.1:8080/",
+        "unknown.test"
+      );
+      unknownHostSucceeded = true;
+      throw new Error(
+        `Expected unknown Host to be dropped (444), got ${JSON.stringify(
+          unknownRes
+        )}`
+      );
+    } catch (err) {
+      if (unknownHostSucceeded) {
+        throw err;
+      }
+      const code =
+        typeof err === "object" && err !== null && "code" in err
+          ? Reflect.get(err, "code")
+          : undefined;
+      const msg = err instanceof Error ? err.message : String(err);
+      if (code !== "ECONNRESET" && !msg.includes("socket hang up")) {
+        throw new Error(
+          `Expected connection reset (nginx 444) for unknown Host, got: ${msg}`
+        );
+      }
+    }
+
+    // 6. Negative TLS check: empty secrets without `HTTP_ONLY_PORT` must fail fast.
+    const missingCertResult = spawnSync(
+      "docker",
+      [
+        "run",
+        "--rm",
+        "--name",
+        "proxy-test-missing-cert",
+        "-e",
+        "PROD_HOST_NAMES=prod.test",
+        "-e",
+        "DEV_HOST_NAMES=dev.test",
+        "-e",
+        "HTTP_PORT=80",
+        "-v",
+        "/dev/null:/run/secrets/ssl_cert:ro",
+        "-v",
+        "/dev/null:/run/secrets/ssl_private_key:ro",
+        imageRef,
+      ],
+      { encoding: "utf8", timeout: 30_000 }
+    );
+    const missingCertOutput = `${missingCertResult.stdout ?? ""}${
+      missingCertResult.stderr ?? ""
+    }`;
+    if (
+      missingCertResult.status === 0 ||
+      !missingCertOutput.includes("SSL_CERT / SSL_PRIVATE_KEY")
+    ) {
+      throw new Error(
+        `Expected TLS mode with empty secrets to fail loudly, got status=${
+          missingCertResult.status
+        }, output=${JSON.stringify(missingCertOutput)}`
+      );
+    }
+
     console.log("morcus-proxy smoke test passed.");
   } finally {
-    tryRun("docker", ["rm", "-f", "proxy-test", "prod", "dev"]);
+    tryRun("docker", [
+      "rm",
+      "-f",
+      "proxy-test",
+      "proxy-test-http",
+      "proxy-test-missing-cert",
+      "prod",
+      "dev",
+    ]);
     tryRun("docker", ["network", "rm", "proxy-test-net"]);
     rmSync(tmpDir, { recursive: true, force: true });
   }
