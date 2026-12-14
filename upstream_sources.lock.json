@@ -17,7 +17,8 @@
       "branch": "main",
       "commit": "26da0948fb88d19faf64c0868249990e80a9aa16",
       "env": "RA_PATH",
-      "file": "riddle-arnold.tsv"
+      "file": "riddle-arnold.tsv",
+      "sparsePaths": ["/riddle-arnold.tsv"]
     },
     "gesner": {
       "repo": "https://github.com/nkprasad12/gesner.git",
