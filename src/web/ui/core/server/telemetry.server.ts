@@ -38,8 +38,8 @@
  *   positives (new tabs, JS not loaded yet), so it belongs at query time.
  * - `extras.noAcceptLang`: `true` when `Accept-Language` is absent or blank.
  * - `extras.noChUa` / `chUaMismatch`: sparse client-hint coherence flags for
- *   non-iOS Chromium UAs (`Chrome/90+`); set when `Sec-CH-UA` is missing or
- *   does not advertise the UA's major version.
+ *   non-iOS, non-Android-WebView Chromium UAs (`Chrome/90+`); set when
+ *   `Sec-CH-UA` is missing or does not advertise the UA's major version.
  * - `extras.versioned`: `"current"` / `"stale"` when the URL carries `?v=`.
  *   Not a cache hit rate: immutable hits never reach the server.
  * - `extras.paramsTruncated`: a `params` cap fired. Legitimate requests never
@@ -339,10 +339,10 @@ function buildRow(
     ? "partial"
     : "page";
   if (isEmbeddedRequest(req)) extras.embedded = true;
-  const fetchMode = req.get("Sec-Fetch-Mode");
-  if (fetchMode !== undefined) extras.fetchMode = fetchMode;
-  const fetchSite = req.get("Sec-Fetch-Site");
-  if (fetchSite !== undefined) extras.fetchSite = fetchSite;
+  const fetchMode = req.get("Sec-Fetch-Mode")?.trim();
+  if (fetchMode) extras.fetchMode = fetchMode;
+  const fetchSite = req.get("Sec-Fetch-Site")?.trim();
+  if (fetchSite) extras.fetchSite = fetchSite;
   const userAgent = req.get("User-Agent");
   addHeaderSignals(req, userAgent, extras);
   if (req.query.v !== undefined) {
@@ -396,11 +396,13 @@ function buildRow(
 
 const CHROME_UA_RE = /\bChrome\/(\d+)\./;
 const IOS_WEBKIT_RE = /\b(?:iPhone|iPad|iPod)\b/i;
+const ANDROID_WEBVIEW_RE = /;\s*wv[;)]/i;
 
 /**
  * Adds sparse passive header-coherence signals to `extras` (omitted on normal
- * browser traffic). Real browsers send `Accept-Language`, and non-iOS Chromium
- * 90+ sends `Sec-CH-UA` with a matching major version over HTTPS.
+ * browser traffic). Real browsers send `Accept-Language`, and non-iOS,
+ * non-WebView Chromium 90+ sends `Sec-CH-UA` with a matching major version over
+ * HTTPS.
  */
 function addHeaderSignals(
   req: Request,
@@ -410,7 +412,11 @@ function addHeaderSignals(
   if (!req.get("Accept-Language")?.trim()) {
     extras.noAcceptLang = true;
   }
-  if (userAgent === undefined || IOS_WEBKIT_RE.test(userAgent)) {
+  if (
+    userAgent === undefined ||
+    IOS_WEBKIT_RE.test(userAgent) ||
+    ANDROID_WEBVIEW_RE.test(userAgent)
+  ) {
     return;
   }
   const match = CHROME_UA_RE.exec(userAgent);

@@ -438,7 +438,7 @@ describe("telemetryMiddleware", () => {
       .set("Accept-Language", "en-US")
       .set("Sec-CH-UA", '"Chromium";v="136", "Google Chrome";v="136"');
 
-    // Firefox / Safari / iOS Chrome: never flagged for missing Sec-CH-UA.
+    // Firefox / Safari / iOS Chrome / Android WebView: never flagged for missing Sec-CH-UA.
     await request(app)
       .get("/dicts?q=amo")
       .set(
@@ -453,10 +453,19 @@ describe("telemetryMiddleware", () => {
         "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/142.0.0.0 Mobile/15E148 Safari/604.1"
       )
       .set("Accept-Language", "en-US");
+    await request(app)
+      .get("/dicts?q=amo")
+      .set(
+        "User-Agent",
+        "Mozilla/5.0 (Linux; Android 12; BRA-AL00; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/142.0.0.0 Mobile Safari/537.36"
+      )
+      .set("Accept-Language", "en-US")
+      .set("Sec-Fetch-Mode", "  navigate  ")
+      .set("Sec-Fetch-Site", "   ");
 
     await settle();
 
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     expect(rows[0].extras?.noAcceptLang).toBeUndefined();
     expect(rows[0].extras?.noChUa).toBeUndefined();
     expect(rows[0].extras?.chUaMismatch).toBeUndefined();
@@ -473,6 +482,10 @@ describe("telemetryMiddleware", () => {
     expect(rows[3].extras?.noChUa).toBeUndefined();
     expect(rows[4].extras?.noAcceptLang).toBeUndefined();
     expect(rows[4].extras?.noChUa).toBeUndefined();
+    expect(rows[5].extras?.noAcceptLang).toBeUndefined();
+    expect(rows[5].extras?.noChUa).toBeUndefined();
+    expect(rows[5].extras?.fetchMode).toBe("navigate");
+    expect(rows[5].extras?.fetchSite).toBeUndefined();
   });
 });
 

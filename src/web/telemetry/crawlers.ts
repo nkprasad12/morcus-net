@@ -13,6 +13,8 @@ export const KNOWN_CRAWLERS: ReadonlyArray<
   ["AdsBot-Google", "AdsBot-Google"],
   ["Google-InspectionTool", "Google-InspectionTool"],
   ["Google-Extended", "Google-Extended"],
+  ["Google-Read-Aloud", "Google-Read-Aloud"],
+  ["AppEngine-Google", "AppEngine-Google"],
   ["GoogleOther", "GoogleOther"],
   ["Googlebot", "Googlebot"],
   ["bingbot", "bingbot"],
@@ -66,6 +68,24 @@ export const KNOWN_CRAWLERS: ReadonlyArray<
   ["archive.org_bot", "archive.org_bot"],
   ["Screaming Frog", "Screaming Frog"],
 
+  // Other observed crawlers, scanners, and link-preview agents
+  ["stylecrawl-pilot", "stylecrawl-pilot"],
+  ["crawl-engine", "crawl-engine"],
+  ["CrawlForge", "CrawlForge"],
+  ["Dataprovider.com", "Dataprovider.com"],
+  ["NetcraftSurveyAgent", "NetcraftSurveyAgent"],
+  ["Palo Alto Networks", "Palo Alto Networks"],
+  ["HatchFeed", "HatchFeed"],
+  ["InternetMeasurement", "InternetMeasurement"],
+  ["visionheight.com/scan", "visionheight.com/scan"],
+  ["deepseek-harness", "deepseek-harness"],
+  ["TheWebReport", "TheWebReport"],
+  ["Textise", "Textise"],
+  ["nemesiis-go", "nemesiis-go"],
+  ["reference-check", "reference-check"],
+  ["BuiltWith", "BuiltWith"],
+  ["l9scan", "l9scan"],
+
   // Automated browsers, HTTP libraries, and uptime probes
   ["HeadlessChrome", "HeadlessChrome"],
   ["PhantomJS", "PhantomJS"],
@@ -92,11 +112,20 @@ const LOWER_CRAWLERS: ReadonlyArray<
   readonly [lowerSubstring: string, name: string]
 > = KNOWN_CRAWLERS.map(([sub, name]) => [sub.toLowerCase(), name]);
 
-const GENERIC_SUFFIXES = ["bot", "crawler", "spider", "scraper"] as const;
+const GENERIC_SUFFIXES = [
+  "bot",
+  "crawlers",
+  "crawler",
+  "crawl",
+  "spider",
+  "scraper",
+  "scanner",
+  "indexer",
+] as const;
 
 /**
- * Matches any token ending in `bot`, `crawler`, `spider`, or `scraper`
- * (e.g. `SomeNewBot/1.0`, `custom_spider`).
+ * Matches any token ending in one of `GENERIC_SUFFIXES`
+ * (e.g. `SomeNewBot/1.0`, `custom_spider`, `pircrawl`).
  */
 const GENERIC_BOT_TOKEN = new RegExp(
   `\\b([a-z0-9_-]*(?:${GENERIC_SUFFIXES.join("|")}))\\b`,
@@ -115,7 +144,7 @@ function escapeRegex(s: string): string {
 }
 
 /**
- * `bot|crawler|spider|scraper`, with a negative lookbehind in front of each
+ * Alternation of `GENERIC_SUFFIXES`, with a negative lookbehind in front of each
  * suffix for the `NON_BOT_TOKENS` ending in it (e.g. `(?<!\bcu)bot`), so a
  * whole non-bot token never matches but `SomethingElseBot` still does.
  */
@@ -137,7 +166,7 @@ const GENERIC_SUFFIX_REGEX = new RegExp(GENERIC_SUFFIX_PATTERN, "i");
 /**
  * Single precompiled non-backtracking RegExp used by `isCrawler` and as the
  * fast-reject gate in `matchCrawler`. Any known crawler that already ends in
- * `bot`, `crawler`, `spider`, or `scraper` is covered by the generic suffix
+ * one of `GENERIC_SUFFIXES` is covered by the generic suffix
  * branch, keeping the alternation compact (~300 ns/call on human User-Agents
  * with zero heap allocations).
  */

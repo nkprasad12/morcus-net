@@ -39,6 +39,54 @@ export function isHeavyRequest(data: Readonly<ApiCallData>): boolean {
   );
 }
 
+const CHROME_UA_RE = /\bChrome\/(\d+)\./;
+const MIN_SEC_FETCH_CHROME_MAJOR = 76;
+
+function nonEmptyHeader(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Whether `data.extras` exhibits header-coherence anomalies characteristic of
+ * automated clients rather than real browsers. Gated on `extras.ui === "v2"`,
+ * where `telemetryMiddleware` records these signals.
+ */
+export function hasBotHeaders(data: Readonly<ApiCallData>): boolean {
+  const extras = data.extras;
+  if (extras?.ui !== "v2") {
+    return false;
+  }
+  const fetchMode = nonEmptyHeader(extras.fetchMode);
+  const fetchSite = nonEmptyHeader(extras.fetchSite);
+  // Browsers implementing Fetch Metadata always send both headers together.
+  if (fetchMode !== undefined && fetchSite === undefined) {
+    return true;
+  }
+  if (fetchMode !== undefined || fetchSite !== undefined) {
+    return false;
+  }
+  if (extras.noAcceptLang === true || extras.noChUa === true) {
+    return true;
+  }
+  if (data.userAgent !== undefined) {
+    const match = CHROME_UA_RE.exec(data.userAgent);
+    if (match !== null) {
+      const major = Number(match[1]);
+      if (Number.isFinite(major) && major < MIN_SEC_FETCH_CHROME_MAJOR) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Whether `data` represents bot/scraper traffic rather than a human user. */
+export function isBotRequest(data: Readonly<ApiCallData>): boolean {
+  return isCrawler(data.userAgent) || hasBotHeaders(data);
+}
+
 /**
  * Accumulates per-health-window traffic counters and supports rolling back an
  * unreported window when a health write fails.
@@ -52,7 +100,7 @@ export class TrafficCounterAccumulator {
    * for bots/crawlers.
    */
   record(data: Readonly<ApiCallData>): boolean {
-    if (isCrawler(data.userAgent)) {
+    if (isBotRequest(data)) {
       this.window.botRequests += 1;
       this.window.botLatencyMs += data.latencyMs;
       if (isHeavyRequest(data)) {

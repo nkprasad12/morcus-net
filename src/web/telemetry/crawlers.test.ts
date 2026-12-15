@@ -82,6 +82,18 @@ describe("crawlers", () => {
     ["python-requests/2.31.0", "python-requests"],
     ["curl/8.5.0", "curl"],
     ["Go-http-client/2.0", "Go-http-client"],
+    [
+      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Mobile Safari/537.36 (compatible; Google-Read-Aloud; +https://support.google.com/webmasters/answer/1061943)",
+      "Google-Read-Aloud",
+    ],
+    ["stylecrawl-pilot/1.0", "stylecrawl-pilot"],
+    ["crawl-engine/1.0", "crawl-engine"],
+    ["CrawlForge/0.1", "CrawlForge"],
+    ["Mozilla/5.0 (compatible; Dataprovider.com)", "Dataprovider.com"],
+    [
+      "deepseek-harness/0.0.1 (+https://github.com/deepseek-ai)",
+      "deepseek-harness",
+    ],
   ])("identifies known crawler %s -> %s", (ua, expected) => {
     expect(matchCrawler(ua)).toBe(expected);
     expect(isCrawler(ua)).toBe(true);
@@ -94,6 +106,25 @@ describe("crawlers", () => {
     expect(matchCrawler("AcmeWebScraper/1.0")).toBe("OtherBot:AcmeWebScraper");
     expect(matchCrawler("latin-corpus-spider/0.1")).toBe(
       "OtherBot:latin-corpus-spider"
+    );
+    expect(
+      matchCrawler(
+        "pircrawl/0.1 (+https://swlee.me/pircrawl/; test@example.com)"
+      )
+    ).toBe("OtherBot:pircrawl");
+    expect(matchCrawler("BigCrawl/0.1 (public website catalog)")).toBe(
+      "OtherBot:BigCrawl"
+    );
+    expect(
+      matchCrawler(
+        "Mozilla/5.0 (compatible; ibou-search/2.0; +https://ibou.com/crawlers.html)"
+      )
+    ).toBe("OtherBot:crawlers");
+    expect(matchCrawler("DomainMetadataIndexer/1.0")).toBe(
+      "OtherBot:DomainMetadataIndexer"
+    );
+    expect(matchCrawler("CoinCreatorScanner/1.0")).toBe(
+      "OtherBot:CoinCreatorScanner"
     );
     expect(isCrawler("Mozilla/5.0 (compatible; MysterySuperBot/2.0)")).toBe(
       true
