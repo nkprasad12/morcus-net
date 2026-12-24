@@ -24,6 +24,7 @@ WORKDIR /morcus
 USER node
 # Layer 1: Pinned Rust toolchain and nj-cli, installed before copying any repo
 # files so BuildKit caches them deterministically across builds.
+# Keep this version in sync with rust-toolchain.toml.
 ENV PATH="/home/node/.cargo/bin:${PATH}"
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.98.1 \
   && cargo install --locked --version 0.4.4 nj-cli
