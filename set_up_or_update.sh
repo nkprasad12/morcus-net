@@ -1,6 +1,44 @@
 #!/bin/bash
 set -e
 
+NON_INTERACTIVE=0
+NO_START=0
+
+function print_usage {
+  cat <<EOF
+Usage: $(basename "$0") [options]
+
+Options:
+  --non-interactive  Skip interactive prompts (stay on current branch, skip
+                     npm ci if node_modules exists, fail if Node is missing,
+                     skip Rust install prompt if Rust is missing, skip
+                     rebuilding Rust bindings if already built).
+  --no-start         Build artifacts and client bundle without starting the
+                     web server.
+  -h, --help         Show this help message and exit.
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --non-interactive)
+      NON_INTERACTIVE=1
+      ;;
+    --no-start)
+      NO_START=1
+      ;;
+    -h|--help)
+      print_usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      print_usage >&2
+      exit 1
+      ;;
+  esac
+done
+
 # Color codes
 COLOR_INFO="\033[1;34m"
 COLOR_WARN="\033[1;33m"
@@ -98,11 +136,19 @@ function get_env_var {
 }
 
 function ensure_rust_and_cargo {
+  if { ! command -v rustc >/dev/null 2>&1 || ! command -v cargo >/dev/null 2>&1; } && [ -f "$HOME/.cargo/env" ]; then
+    # shellcheck source=/dev/null
+    source "$HOME/.cargo/env"
+  fi
   if command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
     return 0
   fi
 
   echo -e "${COLOR_WARN}Rust and/or Cargo not detected.${COLOR_RESET}"
+  if (( NON_INTERACTIVE )); then
+    echo -e "${INDENT}${COLOR_WARN}Skipping Rust installation in --non-interactive mode. Some features will not work without Rust and Cargo.${COLOR_RESET}"
+    return 1
+  fi
   echo -e "${INDENT}To install Rust and Cargo, the following command will be run:"
   echo -e "${INDENT}${COLOR_INFO}curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh${COLOR_RESET}"
   read -p "${INDENT}Would you like to install Rust and Cargo now? [y/N]: " yn
@@ -187,6 +233,10 @@ function ensure_node_and_npm {
   fi
 
   echo -e "${COLOR_ERR}Error: Node.js and/or npm is not installed.${COLOR_RESET}"
+  if (( NON_INTERACTIVE )); then
+    echo -e "${INDENT}${COLOR_ERR}Node.js and npm are required in --non-interactive mode.${COLOR_RESET}" >&2
+    exit 1
+  fi
   echo -e "${INDENT}This script can install Node.js for you using nvm (Node Version Manager)."
   echo -e "${INDENT}The following command will be run to install nvm:"
   echo -e "${INDENT}${COLOR_INFO}curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash${COLOR_RESET}"
@@ -236,12 +286,16 @@ cd "$MORCUS_NET_DIR"
 current_branch=$(git rev-parse --abbrev-ref HEAD)
 if [ "$current_branch" != "dev" ]; then
   echo -e "${COLOR_WARN}You are currently on branch '$current_branch' in morcus-net.${COLOR_RESET}"
-  read -p "${INDENT}Switch to branch 'dev'? [y/N]: " yn
-  if [[ "$yn" =~ ^[Yy]$ ]]; then
-    echo -e "${INDENT}${COLOR_INFO}Switching to branch 'dev'...${COLOR_RESET}"
-    git checkout dev
+  if (( NON_INTERACTIVE )); then
+    echo -e "${INDENT}${COLOR_INFO}Staying on branch '$current_branch' (--non-interactive).${COLOR_RESET}"
   else
-    echo -e "${COLOR_WARN}Continuing setup on branch '$current_branch' (not 'dev').${COLOR_RESET}"
+    read -p "${INDENT}Switch to branch 'dev'? [y/N]: " yn
+    if [[ "$yn" =~ ^[Yy]$ ]]; then
+      echo -e "${INDENT}${COLOR_INFO}Switching to branch 'dev'...${COLOR_RESET}"
+      git checkout dev
+    else
+      echo -e "${COLOR_WARN}Continuing setup on branch '$current_branch' (not 'dev').${COLOR_RESET}"
+    fi
   fi
 fi
 
@@ -251,12 +305,16 @@ warn_on_node_version_mismatch
 # Prompt before running npm ci if node_modules exists
 if [ -d "node_modules" ]; then
   echo -e "${COLOR_WARN}Directory 'node_modules' already exists in morcus-net.${COLOR_RESET}"
-  read -p "${INDENT}Run 'npm ci' anyway? This will remove and reinstall all modules. [y/N]: " yn
-  if [[ "$yn" =~ ^[Yy]$ ]]; then
-    echo -e "${INDENT}${COLOR_INFO}Running 'npm ci'...${COLOR_RESET}"
-    npm ci
+  if (( NON_INTERACTIVE )); then
+    echo -e "${INDENT}${COLOR_INFO}Skipping 'npm ci' (--non-interactive).${COLOR_RESET}"
   else
-    echo -e "${COLOR_INFO}Skipping 'npm ci'.${COLOR_RESET}"
+    read -p "${INDENT}Run 'npm ci' anyway? This will remove and reinstall all modules. [y/N]: " yn
+    if [[ "$yn" =~ ^[Yy]$ ]]; then
+      echo -e "${INDENT}${COLOR_INFO}Running 'npm ci'...${COLOR_RESET}"
+      npm ci
+    else
+      echo -e "${COLOR_INFO}Skipping 'npm ci'.${COLOR_RESET}"
+    fi
   fi
 else
   echo -e "${COLOR_INFO}Running 'npm ci'...${COLOR_RESET}"
@@ -307,9 +365,18 @@ if ! ./morcus.sh upstream sync --node; then
 fi
 
 if ensure_rust_and_cargo; then
-  echo -e "${COLOR_INFO}Rust and Cargo detected. Building Rust bindings...${COLOR_RESET}"
-  npm run setup-node-bindgen
+  if (( NON_INTERACTIVE )) && [ -f "build/corpus-rust-bindings/index.node" ]; then
+    echo -e "${COLOR_INFO}Rust bindings already built; skipping rebuild (--non-interactive).${COLOR_RESET}"
+  else
+    echo -e "${COLOR_INFO}Rust and Cargo detected. Building Rust bindings...${COLOR_RESET}"
+    npm run setup-node-bindgen
+  fi
 fi
 
-echo "Processing raw dictionary files, building the client, and starting the server."
-./morcus.sh web --build_all --minify
+if (( NO_START )); then
+  echo "Processing raw dictionary files and building the client (--no-start)."
+  ./morcus.sh build --build_all --node
+else
+  echo "Processing raw dictionary files, building the client, and starting the server."
+  ./morcus.sh web --build_all --minify
+fi

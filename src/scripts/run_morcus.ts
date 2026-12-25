@@ -928,6 +928,7 @@ function runBuildDag(steps: readonly BuildStepInput[]): Promise<boolean> {
 }
 
 function buildArtifacts(args: any): Promise<boolean> {
+  writeCommitId();
   return runBuildDag([v2BundleDagStep(args), ...artifactDagSteps(args)]);
 }
 
