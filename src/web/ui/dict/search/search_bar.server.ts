@@ -215,11 +215,24 @@ export function renderDictSearchBar(options: SearchBarOptions): string {
           enterkeyhint="search"
           aria-keyshortcuts="/"
         />
+        <span class="search-icon" aria-hidden="true" data-js-only>
+          ${renderIconSvg("search")}
+        </span>
+        <button
+          type="button"
+          class="search-clear-btn"
+          aria-label="Clear search"
+          title="Clear search"
+          data-js-only
+        >
+          ${renderIconSvg("close")}
+        </button>
         <button
           type="submit"
           class="search-btn"
           aria-label="Search"
           title="Search"
+          data-nojs-only
         >
           ${renderIconSvg("search")}
         </button>

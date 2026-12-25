@@ -40,7 +40,9 @@
   border-radius: var(--radius-lg);
 }
 
-.search-btn {
+.search-btn,
+.search-icon,
+.search-clear-btn {
   position: absolute;
   right: var(--space-3);
   top: 50%;
@@ -55,25 +57,46 @@
   border: none;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
+}
+
+.search-btn,
+.search-clear-btn {
   cursor: pointer;
   transition: color 0.15s ease-in-out, background-color 0.15s ease-in-out;
 }
 
-.search-btn:hover {
+.search-icon {
+  pointer-events: none;
+}
+
+.input:placeholder-shown ~ .search-clear-btn,
+.input:not(:placeholder-shown) ~ .search-icon {
+  display: none;
+}
+
+.search-btn:hover,
+.search-clear-btn:hover {
   color: var(--primary);
   background-color: var(--tag-bg);
 }
 
-.search-btn:focus-visible {
+.search-btn:focus-visible,
+.search-clear-btn:focus-visible {
   outline: 2px solid var(--app-bar-toggle-border, var(--primary));
   outline-offset: 1px;
 }
 
-.search-btn svg {
+.search-btn svg,
+.search-icon svg,
+.search-clear-btn svg {
   width: 18px;
   height: 18px;
-  fill: currentColor;
   display: block;
+}
+
+.search-btn svg,
+.search-icon svg {
+  fill: currentColor;
 }
 
 /* Autocomplete suggestion container (populated by Web Component) */
