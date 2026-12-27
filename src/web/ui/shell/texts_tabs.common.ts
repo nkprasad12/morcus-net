@@ -24,8 +24,6 @@ export interface TextsTabSpec {
   readonly label: string;
   /** Canonical tab href (`"/library"`, `"/experimentalTexts"`, `"/externalReader"`). */
   readonly href: string;
-  /** Default tier hint shown as the tab's tooltip (`"curated"`, `"uncurated"`). */
-  readonly defaultBadge?: string;
 }
 
 /**
@@ -36,13 +34,11 @@ export const TEXTS_TABS: readonly TextsTabSpec[] = [
     id: "library",
     label: "Library",
     href: "/library",
-    defaultBadge: "curated",
   },
   {
     id: "experimental",
     label: "Experimental",
     href: "/experimentalTexts",
-    defaultBadge: "uncurated",
   },
   {
     id: "external",

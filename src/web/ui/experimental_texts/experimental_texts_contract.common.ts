@@ -140,7 +140,7 @@ export function renderExperimentalTextReaderHostHtml(
           href="${entry.sourceUrl}"
           target="_blank"
           rel="noopener noreferrer"
-          >View upstream source</a
+          >View source</a
         >
       </div>
     </div>
@@ -157,7 +157,7 @@ export function renderExperimentalTextReaderHostHtml(
           href="${entry.sourceUrl}"
           target="_blank"
           rel="noopener noreferrer"
-          >View upstream source</a
+          >View source</a
         >
         <a class="btn-secondary" href="${backHref}"
           >Back to Experimental Texts</a

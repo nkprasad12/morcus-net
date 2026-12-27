@@ -144,7 +144,7 @@ describe("latin_library_catalog", () => {
       libraryAuthor: "Apicius",
       libraryTitle: "De Re Coquinaria",
       message:
-        "A curated edition of De Re Coquinaria (Apicius) is available in the Library.",
+        "Part of this work is in the library: De Re Coquinaria (Apicius).",
     });
   });
 
@@ -154,16 +154,12 @@ describe("latin_library_catalog", () => {
         libraryAuthor: "Apicius",
         libraryTitle: "De Re Coquinaria",
       })
-    ).toBe(
-      "A curated edition of De Re Coquinaria (Apicius) is available in the Library."
-    );
+    ).toBe("Part of this work is in the library: De Re Coquinaria (Apicius).");
     expect(
       formatPartialCoverageMessage({ libraryTitle: "De Re Coquinaria" })
-    ).toBe(
-      "A curated edition of De Re Coquinaria is available in the Library."
-    );
+    ).toBe("Part of this work is in the library: De Re Coquinaria.");
     expect(formatPartialCoverageMessage({})).toBe(
-      "A curated edition of this work is available in the Library."
+      "Part of this work is in the library."
     );
   });
 

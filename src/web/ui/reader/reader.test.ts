@@ -212,7 +212,7 @@ describe("reader_ssr", () => {
     expect(html).toContain('id="dict-size-dec"');
     expect(html).toContain('id="dict-size-inc"');
     expect(html).not.toContain('id="toggle-macra"');
-    expect(html).not.toContain("Show Macra");
+    expect(html).not.toContain("Show macra");
     expect(html).toContain('id="toggle-gutter"');
     expect(html).toContain('id="reader-appearance-link"');
   });
@@ -231,7 +231,7 @@ describe("reader_ssr", () => {
     expect(catullusHtml).toContain("Lesbia");
     // Catullus has hasMacra: true, so toggle-macra should be present
     expect(catullusHtml).toContain('id="toggle-macra"');
-    expect(catullusHtml).toContain("Show Macra");
+    expect(catullusHtml).toContain("Show macra");
     expect(catullusHtml).toContain(
       '<p class="reader-header-attribution"><a href="#panel-view-about" class="reader-attribution-link">Text from the public domain<span aria-hidden="true"> &#x24D8;</span></a></p>'
     );
@@ -275,10 +275,10 @@ describe("reader_ssr", () => {
       '<meta property="og:title" content="Bellum Gallicum: Book 1, Chapter 1">'
     );
     expect(pageHtml).toContain(
-      '<meta name="description" content="Read with instant click-to-lookup across multiple lexica.">'
+      '<meta name="description" content="Read Latin with click-to-lookup across multiple dictionaries.">'
     );
     expect(pageHtml).toContain(
-      '<meta property="og:description" content="Read with instant click-to-lookup across multiple lexica.">'
+      '<meta property="og:description" content="Read Latin with click-to-lookup across multiple dictionaries.">'
     );
     expect(pageHtml).toContain(
       '<link rel="canonical" href="https://morcus.net/work/caesar/de_bello_gallico/1.1">'
@@ -388,7 +388,7 @@ describe("decomposed_reader_renderers", () => {
       expect(html).toContain('id="dict-size-dec"');
       expect(html).toContain('id="dict-size-inc"');
       expect(html).toContain('id="toggle-macra"');
-      expect(html).toContain("Show Macra");
+      expect(html).toContain("Show macra");
       expect(html).toContain('id="toggle-gutter"');
       expect(html).toContain('id="toggle-swipe-nav"');
       expect(html).not.toContain('id="font-select"');
@@ -401,14 +401,14 @@ describe("decomposed_reader_renderers", () => {
       const html = renderReaderSettingsPopover({ hasMacra: true });
       expect(html).toContain("<morcus-reader-settings>");
       expect(html).toContain('id="toggle-macra"');
-      expect(html).toContain("Show Macra");
+      expect(html).toContain("Show macra");
     });
 
     test("omits macra toggle when hasMacra is false", () => {
       const html = renderReaderSettingsPopover({ hasMacra: false });
       expect(html).toContain("<morcus-reader-settings>");
       expect(html).not.toContain('id="toggle-macra"');
-      expect(html).not.toContain("Show Macra");
+      expect(html).not.toContain("Show macra");
       expect(html).toContain('id="toggle-gutter"');
     });
 
@@ -432,7 +432,18 @@ describe("decomposed_reader_renderers", () => {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"></path></svg>
         </button>
         <div class="settings-group">
-        <h3 class="settings-group-title">Side Panel</h3>
+        <h3 class="settings-group-title">Main content</h3>
+        <label class="settings-toggle-row">
+        <span class="settings-label">Show macra</span>
+        <input type="checkbox" id="toggle-macra" class="toggle-checkbox" checked>
+        </label>
+        <label class="settings-toggle-row">
+        <span class="settings-label">Show section numbers (&sect;)</span>
+        <input type="checkbox" id="toggle-gutter" class="toggle-checkbox" checked>
+        </label>
+        </div>
+        <div class="settings-group">
+        <h3 class="settings-group-title"><span class="settings-desktop-only">Side panel</span><span class="settings-mobile-only">Bottom drawer</span></h3>
         <div class="settings-row">
         <span class="settings-label">Text size<span class="settings-hint">Relative to your text size</span></span>
         <div class="stepper">
@@ -442,19 +453,8 @@ describe("decomposed_reader_renderers", () => {
         </div>
         </div>
         </div>
-        <div class="settings-group">
-        <h3 class="settings-group-title">Textual Aids</h3>
-        <label class="settings-toggle-row">
-        <span class="settings-label">Show Macra (vowel length markings: &amacr;, &emacr;, &imacr;, &omacr;, &umacr;)</span>
-        <input type="checkbox" id="toggle-macra" class="toggle-checkbox" checked>
-        </label>
-        <label class="settings-toggle-row">
-        <span class="settings-label">Show section numbers (&sect;)</span>
-        <input type="checkbox" id="toggle-gutter" class="toggle-checkbox" checked>
-        </label>
-        </div>
         <div class="settings-group settings-touch-nav">
-        <h3 class="settings-group-title">Touch Navigation</h3>
+        <h3 class="settings-group-title">Touch navigation</h3>
         <label class="settings-toggle-row">
         <span class="settings-label">Swipe to turn pages</span>
         <input type="checkbox" id="toggle-swipe-nav" class="toggle-checkbox" checked>
@@ -552,7 +552,7 @@ describe("decomposed_reader_renderers", () => {
         </div>
         </div>
         <div class="reader-toc-footer">
-        <a href="/library" class="reader-library-link">&larr; Return to Library Catalog</a>
+        <a href="/library" class="reader-library-link">&larr; Return to library catalog</a>
         </div>
         </dialog>"
       `);
@@ -776,7 +776,7 @@ describe("decomposed_reader_renderers", () => {
 
       expect(html).toContain('class="reader-splitter resize-handle"');
       expect(html).toContain('id="reader-dict"');
-      expect(html).toContain("Open Dictionary Search");
+      expect(html).toContain("Open dictionary search");
       expect(html).toContain("Tap any word to view definitions");
       expect(html).toContain("reader-teaser-nojs");
       expect(html).toContain("reader-teaser-js");
@@ -1144,7 +1144,7 @@ describe("resolvePageInWork citation resolution and RDR-07 route handling", () =
       "/work/caesar/de_bello_gallico/999"
     );
     expect(missFull.status).toBe(404);
-    expect(missFull.text).toContain("Classical Work Not Found");
+    expect(missFull.text).toContain("Classical work not found");
     expect(missFull.text).toContain("caesar/de_bello_gallico/999");
 
     const missSegment = await request(app).get(

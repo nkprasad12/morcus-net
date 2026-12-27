@@ -121,13 +121,13 @@ export function renderExternalLandingContentHtml(
             <input type="radio" name="external-source" id="external-source-paste" value="paste"${
               startOnUrl ? "" : " checked"
             }>
-            Paste Text
+            Paste text
           </label>
           <label class="external-source-tab">
             <input type="radio" name="external-source" id="external-source-url" value="url"${
               startOnUrl ? " checked" : ""
             }>
-            Import from Web Page
+            Import from web page
           </label>
         </div>
 
@@ -201,7 +201,7 @@ export function renderExternalLandingPageHtml(
   return renderPageShell({
     title: "Read Your Own Text",
     description:
-      "Import or paste Latin text from the web with instant click-to-lookup across multiple lexica.",
+      "Paste or import Latin text to read with click-to-lookup across multiple dictionaries.",
     canonicalPath: EXTERNAL_READER_PATH,
     activePage: "library",
     isExternal: true,

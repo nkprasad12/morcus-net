@@ -303,7 +303,7 @@ function startSectionEdit(options: SectionActionOptions): void {
           class="${btnCls}btn-secondary section-edit-cancel">
           Cancel</button
         ><button type="button" class="${btnCls}btn-primary section-edit-submit">
-          Submit Correction
+          Submit correction
         </button>
       </div>`
   );
@@ -360,7 +360,7 @@ function startSectionEdit(options: SectionActionOptions): void {
       cancelBtn.disabled =
       textarea.readOnly =
         b;
-    submitBtn.textContent = b ? "Submitting..." : "Submit Correction";
+    submitBtn.textContent = b ? "Submitting..." : "Submit correction";
   };
 
   const submitEdit = async () => {
@@ -387,7 +387,7 @@ function startSectionEdit(options: SectionActionOptions): void {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       closeEditor(true);
-      showToast("✓ Correction submitted! Thank you.");
+      showToast("Correction submitted! Thank you.");
     } catch {
       setBusy(false);
       showToast("Failed to submit correction. Please try again.");

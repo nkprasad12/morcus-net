@@ -409,7 +409,7 @@ export function renderCorpusPageHtml(view: CorpusSearchView): string {
   return renderPageShell({
     title: CORPUS_PAGE_TITLE,
     description:
-      "Search a Latin corpus by inflected form, word proximity, and flexible query combinations.",
+      "Search a Latin corpus by word, inflection, lemma, and proximity.",
     canonicalPath,
     activePage: "corpus",
     widthSurface: "corpus",

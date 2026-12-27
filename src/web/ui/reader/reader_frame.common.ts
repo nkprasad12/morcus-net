@@ -265,7 +265,7 @@ export function renderReaderSettingsPopoverHtml(
   // prettier-ignore
   const macraToggle = hasMacra
     ? html`<label class="settings-toggle-row">
-        <span class="settings-label">Show Macra (vowel length markings: &amacr;, &emacr;, &imacr;, &omacr;, &umacr;)</span>
+        <span class="settings-label">Show macra</span>
         <input type="checkbox" id="toggle-macra" class="toggle-checkbox" checked>
       </label>`
     : "";
@@ -295,7 +295,17 @@ export function renderReaderSettingsPopoverHtml(
       </button>
 
       <div class="settings-group">
-        <h3 class="settings-group-title">Side Panel</h3>
+        <h3 class="settings-group-title">Main content</h3>
+        ${raw(macraToggle)}
+
+        <label class="settings-toggle-row">
+          <span class="settings-label">Show section numbers (&sect;)</span>
+          <input type="checkbox" id="toggle-gutter" class="toggle-checkbox" checked>
+        </label>
+      </div>
+
+      <div class="settings-group">
+        <h3 class="settings-group-title"><span class="settings-desktop-only">Side panel</span><span class="settings-mobile-only">Bottom drawer</span></h3>
         <div class="settings-row">
           <span class="settings-label">Text size<span class="settings-hint">Relative to your text size</span></span>
           <div class="stepper">
@@ -306,18 +316,8 @@ export function renderReaderSettingsPopoverHtml(
         </div>
       </div>
 
-      <div class="settings-group">
-        <h3 class="settings-group-title">Textual Aids</h3>
-        ${raw(macraToggle)}
-
-        <label class="settings-toggle-row">
-          <span class="settings-label">Show section numbers (&sect;)</span>
-          <input type="checkbox" id="toggle-gutter" class="toggle-checkbox" checked>
-        </label>
-      </div>
-
       <div class="settings-group settings-touch-nav">
-        <h3 class="settings-group-title">Touch Navigation</h3>
+        <h3 class="settings-group-title">Touch navigation</h3>
         <label class="settings-toggle-row">
           <span class="settings-label">Swipe to turn pages</span>
           <input type="checkbox" id="toggle-swipe-nav" class="toggle-checkbox" checked>
@@ -471,8 +471,8 @@ export function renderReaderCompanionPanelHtml(
                aria-valuenow="${query ? "48" : "0"}">
             <div class="reader-sheet-handle" aria-hidden="true"></div>
             <div class="reader-sheet-teaser">
-              <a href="#reader-dict" class="reader-sheet-label reader-sheet-open-link" title="Open Dictionary Search">
-                <span class="reader-teaser-nojs" data-nojs-only>Open Dictionary Search &uarr;</span>
+              <a href="#reader-dict" class="reader-sheet-label reader-sheet-open-link" title="Open dictionary search">
+                <span class="reader-teaser-nojs" data-nojs-only>Open dictionary search &uarr;</span>
                 <span class="reader-teaser-js" data-js-only>Tap any word to view definitions</span>
               </a>
               <nav class="reader-panel-tabs" aria-label="Companion panel"${raw(hasCompanionTabs ? "" : " hidden")}>

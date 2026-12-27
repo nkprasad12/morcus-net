@@ -16,13 +16,13 @@ describe("library not_found SSR", () => {
 
       expect(html).toContain("library-empty-state");
       expect(html).toContain("not-found-state");
-      expect(html).toContain("Classical Work Not Found");
+      expect(html).toContain("Classical work not found");
       expect(html).toContain(
         "Could not locate the requested resource in the library catalog."
       );
       expect(html).toContain('href="/library"');
       expect(html).toContain("btn btn-primary");
-      expect(html).toContain("Browse Full Library");
+      expect(html).toContain("Browse full library");
       // Must not contain any inline styles
       expect(html).not.toContain("style=");
     });
@@ -74,7 +74,7 @@ describe("library not_found SSR", () => {
 
       expect(html).toContain("Page Not Found");
       expect(html).toContain("The requested document could not be located.");
-      expect(html).not.toContain("Classical Work Not Found");
+      expect(html).not.toContain("Classical work not found");
     });
   });
 
@@ -86,7 +86,7 @@ describe("library not_found SSR", () => {
 
       expect(pageHtml).toContain("<!DOCTYPE html>");
       expect(pageHtml).toContain(
-        "<title>Work Not Found | Morcus Latin Tools</title>"
+        "<title>Work not found | Morcus Latin Tools</title>"
       );
       expect(pageHtml).toContain('<header class="app-bar">');
       expect(pageHtml).toContain('href="/library"');

@@ -78,17 +78,25 @@ function renderWorkItemHtml(
 ): string {
   const readerHref = buildExperimentalTextsUrl({ open: entry.id });
 
-  const partialHtml = entry.partialCoverage
-    ? ssr`
-      <div class="experimental-texts-partial-note">
-        <span class="experimental-texts-partial-text">${he.escape(
-          entry.partialCoverage.message
-        )}</span>
-        <a class="experimental-texts-partial-link" href="${he.escape(
-          entry.partialCoverage.libraryUrl
-        )}">Curated edition in Library &rarr;</a>
-      </div>
-    `
+  const partial = entry.partialCoverage;
+  const partialTitle = partial?.libraryTitle?.trim();
+  const partialHtml = partial
+    ? partialTitle
+      ? ssr`
+        <div class="experimental-texts-partial-note">
+          <span class="experimental-texts-partial-text">Part of this work is in the library:</span>
+          <a class="experimental-texts-partial-link" href="${he.escape(
+            partial.libraryUrl
+          )}">${he.escape(partialTitle)} &rarr;</a>
+        </div>
+      `
+      : ssr`
+        <div class="experimental-texts-partial-note">
+          <a class="experimental-texts-partial-link" href="${he.escape(
+            partial.libraryUrl
+          )}">Part of this work is in the library &rarr;</a>
+        </div>
+      `
     : "";
 
   // `data-source`, `data-period` and `data-volume` are what
@@ -294,7 +302,7 @@ export function renderExperimentalTextReaderPageHtml(
   const contentHtml = renderExperimentalTextReaderContentHtml(payload);
   return renderPageShell({
     title: `${entry.title} (${entry.author})`,
-    description: `Read ${entry.title} by ${entry.author} from ${sourceMeta.label} with instant Latin dictionary lookup.`,
+    description: `Read ${entry.title} by ${entry.author} (${sourceMeta.label}) with Latin dictionary lookup.`,
     canonicalPath: buildExperimentalTextsUrl({ open: entry.id }),
     activePage: "library",
     route: "external",
@@ -312,7 +320,7 @@ export function renderExperimentalTextNotFoundPageHtml(openId: string): string {
   // The library's not-found empty state, worded for this catalog.
   const contentHtml = ssr`
     <div class="empty-state empty-state-standalone library-empty-state not-found-state">
-      <h2 class="empty-state-title library-empty-title">Text Not Found</h2>
+      <h2 class="empty-state-title library-empty-title">Text not found</h2>
       <p class="empty-state-desc library-empty-desc">Could not find <em>${he.escape(
         openId
       )}</em> among the Experimental Texts. It may have been removed from the catalog.</p>
@@ -320,7 +328,7 @@ export function renderExperimentalTextNotFoundPageHtml(openId: string): string {
     </div>
   `.trim();
   return renderPageShell({
-    title: "Text Not Found",
+    title: "Text not found",
     activePage: "library",
     contentHtml,
   });

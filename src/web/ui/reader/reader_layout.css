@@ -161,6 +161,10 @@
     .reader-drawer-fab {
     display: flex;
   }
+
+  .settings-desktop-only {
+    display: none;
+  }
 }
 
 /* ==========================================================================
@@ -227,5 +231,9 @@
     border-radius: var(--radius-xl);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
     margin-right: var(--space-3);
+  }
+
+  .settings-mobile-only {
+    display: none;
   }
 }

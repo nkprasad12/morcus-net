@@ -74,8 +74,8 @@ describe("Greek Query Fallback & Logeion Integration", () => {
       expect(html).toContain("<morcus-greek-embed");
       expect(html).toContain('class="greek-details"');
       expect(html).toContain('class="action-btn greek-toggle-btn"');
-      expect(html).toContain("Logeion Embed");
-      expect(html).not.toContain("Open Logeion Embed");
+      expect(html).toContain("Logeion embed");
+      expect(html).not.toContain("Open Logeion embed");
       expect(html).toContain("<iframe");
       expect(html).toContain('loading="lazy"');
       expect(html).toContain('class="greek-frame"');
@@ -121,7 +121,7 @@ describe("Greek Query Fallback & Logeion Integration", () => {
       expect(embedEl).not.toBeNull();
       expect(details?.open).toBe(false);
       expect(checkbox?.checked).toBe(false);
-      expect(toggleText?.textContent).toBe("Logeion Embed");
+      expect(toggleText?.textContent).toBe("Logeion embed");
     });
 
     test("auto-opens embed when GlobalSettings autoOpenLogeion is true", () => {

@@ -65,18 +65,12 @@ describe("renderTextsTabBar", () => {
     }
   });
 
-  test("names each tier in a tooltip from its default badge", () => {
+  test("renders no title tooltips on the tabs", () => {
     const nav = mount(renderTextsTabBar("library"));
 
-    expect(nav.querySelector('a[href="/library"]')?.getAttribute("title")).toBe(
-      "Curated"
-    );
-    expect(
-      nav.querySelector('a[href="/experimentalTexts"]')?.getAttribute("title")
-    ).toBe("Uncurated");
-    expect(
-      nav.querySelector('a[href="/externalReader"]')?.hasAttribute("title")
-    ).toBe(false);
+    for (const tab of nav.querySelectorAll("a.texts-tab")) {
+      expect(tab.hasAttribute("title")).toBe(false);
+    }
   });
 
   test("works without JavaScript: plain links, no custom elements", () => {

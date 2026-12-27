@@ -57,12 +57,12 @@ export function formatPartialCoverageMessage(partial: {
   const title = partial.libraryTitle?.trim();
   const author = partial.libraryAuthor?.trim();
   if (title && author) {
-    return `A curated edition of ${title} (${author}) is available in the Library.`;
+    return `Part of this work is in the library: ${title} (${author}).`;
   }
   if (title) {
-    return `A curated edition of ${title} is available in the Library.`;
+    return `Part of this work is in the library: ${title}.`;
   }
-  return "A curated edition of this work is available in the Library.";
+  return "Part of this work is in the library.";
 }
 
 /**
