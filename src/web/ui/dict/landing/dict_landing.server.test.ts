@@ -81,4 +81,30 @@ describe("renderDictLandingHtml", () => {
     });
     expect(withoutDesc).not.toContain("whats-new");
   });
+
+  test("renders simplified markup legend copy matching the sample entry", () => {
+    const html = renderDictLandingHtml();
+    expect(html).toContain('<span class="lsQuote">mare…</span>');
+    expect(html).toContain(
+      '<span class="lsBibl"><span class="lsAuthor">Plaut.</span></span>'
+    );
+    expect(html).toContain('<span class="legend-explain">Headwords</span>');
+    expect(html).toContain(
+      '<span class="legend-explain">Grammar and usage notes</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Latin quotations</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Authors, works, and citations</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Possible abbreviations (hover or tap to expand)</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Section markers (click to link or suggest edits)</span>'
+    );
+    expect(html).not.toContain("Red tint:");
+    expect(html).not.toContain("Grey badge:");
+  });
 });

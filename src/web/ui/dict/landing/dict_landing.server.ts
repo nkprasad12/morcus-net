@@ -163,27 +163,27 @@ export function renderDictLandingHtml(
                 <ul class="legend-list">
                   <li>
                     <span class="legend-sample"><span class="lsOrth">unda</span></span>
-                    <span class="legend-explain"><strong>Red tint:</strong> Lemma headwords</span>
+                    <span class="legend-explain">Headwords</span>
                   </li>
                   <li>
                     <span class="legend-sample"><span class="lsGrammar">f.</span></span>
-                    <span class="legend-explain"><strong>Orange tint:</strong> Grammatical gender, parts of speech, usage notes</span>
+                    <span class="legend-explain">Grammar and usage notes</span>
                   </li>
                   <li>
-                    <span class="legend-sample"><span class="lsQuote">“mare…”</span></span>
-                    <span class="legend-explain"><strong>Blue tint:</strong> Latin quotations</span>
+                    <span class="legend-sample"><span class="lsQuote">mare…</span></span>
+                    <span class="legend-explain">Latin quotations</span>
                   </li>
                   <li>
-                    <span class="legend-sample"><span class="lsBibl"><span class="lsAuthor">Cic.</span></span></span>
-                    <span class="legend-explain"><strong>Purple tint:</strong> Ancient authors, works, and passage references</span>
+                    <span class="legend-sample"><span class="lsBibl"><span class="lsAuthor">Plaut.</span></span></span>
+                    <span class="legend-explain">Authors, works, and citations</span>
                   </li>
                   <li>
                     <span class="legend-sample"><span class="lsHover" title="Example tooltip">Lit.</span></span>
-                    <span class="legend-explain"><strong>Dotted underline:</strong> Possible abbreviations (hover or tap to expand)</span>
+                    <span class="legend-explain">Possible abbreviations (hover or tap to expand)</span>
                   </li>
                   <li>
                     <span class="legend-sample"><span class="lsSenseBullet section-anchor">I.</span></span>
-                    <span class="legend-explain"><strong>Grey badge:</strong> Section headers (click to jump or copy URL)</span>
+                    <span class="legend-explain">Section markers (click to link or suggest edits)</span>
                   </li>
                 </ul>
               </div>
