@@ -88,6 +88,12 @@ describe("renderExperimentalTextReaderHostHtml", () => {
       expect(markup).toContain(`data-role="${role}"`);
     }
     expect(markup).toContain(SAMPLE_ENTRY.title);
+    const doc = new DOMParser().parseFromString(markup, "text/html");
+    const buttons = Array.from(doc.querySelectorAll(".btn-secondary"));
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) {
+      expect(button.classList.contains("btn")).toBe(true);
+    }
   });
 
   it("escapes the payload so no value can close the <script> early", () => {

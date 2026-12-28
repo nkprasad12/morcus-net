@@ -187,20 +187,22 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
   flex-shrink: 0;
 }
 
 .experimental-texts-work-badges::before,
 .experimental-texts-work-badges::after {
-  padding: 2px var(--space-3);
-  border-radius: var(--radius-sm);
-  background-color: var(--tag-bg);
-  border: 1px solid var(--border);
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 400;
+  line-height: 1.15;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+[data-period][data-source] > .experimental-texts-work-badges::before {
+  padding-right: var(--space-3);
+  border-right: 1px solid var(--border);
 }
 
 [data-period="ancient"] > .experimental-texts-work-badges::before {

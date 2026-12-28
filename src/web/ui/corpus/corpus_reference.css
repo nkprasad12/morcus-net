@@ -37,16 +37,11 @@
   color: var(--text-muted);
 }
 
-.corpus-ref-toc,
-.corpus-ref-author-card {
-  background-color: var(--input-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-}
-
 .corpus-ref-toc {
   margin-bottom: var(--space-8);
   padding: var(--space-4) var(--space-5);
+  background-color: var(--input-bg);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   font-size: 0.9em;
 }
@@ -98,8 +93,7 @@
 
 .corpus-ref-code,
 .corpus-ref-section code {
-  padding: 0.08rem 0.38rem;
-  border: 1px solid var(--border);
+  padding: 0.06rem 0.32rem;
   border-radius: var(--radius-sm);
   background-color: var(--tag-bg);
   font-family: var(--font-mono, monospace);
@@ -107,6 +101,14 @@
   font-weight: 500;
   color: var(--primary);
   white-space: nowrap;
+}
+
+.corpus-ref-section h2 code {
+  padding: 0;
+  background-color: transparent;
+  color: inherit;
+  font-size: 0.9em;
+  font-weight: inherit;
 }
 
 .corpus-ref-table-scroll {
@@ -150,11 +152,18 @@
 
 .corpus-ref-author-list {
   display: grid;
-  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .corpus-ref-author-card {
-  padding: var(--space-3) var(--space-4);
+  min-width: 0;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+
+.corpus-ref-author-card:first-child {
+  padding-top: var(--space-2);
+  border-top: none;
 }
 
 .corpus-ref-author-header {
@@ -163,11 +172,17 @@
   align-items: baseline;
   gap: var(--space-2);
   margin-bottom: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--border);
 }
 
-.corpus-ref-author-code {
+.corpus-ref-author-list .corpus-ref-code {
+  padding: 0;
+  background-color: transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.corpus-ref-author-header .corpus-ref-author-code {
+  font-size: 0.92em;
   font-weight: 600;
   color: var(--text);
 }
@@ -192,10 +207,11 @@
 }
 
 .corpus-ref-work-item {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-2);
   font-size: 0.9em;
 }
 

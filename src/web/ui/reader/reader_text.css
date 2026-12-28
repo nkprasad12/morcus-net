@@ -166,7 +166,6 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
-  margin-bottom: var(--space-8);
 }
 
 .reader-continuation-card {
@@ -240,10 +239,6 @@
 
 .reader-continuation-card.next-card:hover .continuation-title {
   color: var(--primary);
-}
-
-.reader-library-nav {
-  margin-top: var(--space-2);
 }
 
 .reader-library-link {

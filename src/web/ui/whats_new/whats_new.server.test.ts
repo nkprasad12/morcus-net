@@ -304,7 +304,7 @@ describe("What's New SSR markup and <head> pre-paint style", () => {
       `<style>html[data-wn-seen]:not([data-wn-seen="2026-10-25"]) #whats-new { display: block; }</style>`
     );
     expect(html).toContain(
-      `<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">New update</span> A redesigned site. <a href="https://updates.morcus.net/2026/10/25/New-Release.html" target="_blank" rel="noopener">Read more →</a></p>`
+      `<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">Update</span> A redesigned site. <a href="https://updates.morcus.net/2026/10/25/New-Release.html" target="_blank" rel="noopener">Read more →</a></p>`
     );
     // Must not carry `[hidden]`, which `app.css` forces to `display: none !important`.
     expect(html).not.toMatch(/id="whats-new"[^>]*\bhidden\b/);

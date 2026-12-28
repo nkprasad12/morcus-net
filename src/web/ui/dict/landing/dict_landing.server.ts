@@ -69,7 +69,7 @@ export function renderDictLandingHtml(
     latestPost?.description && isValidIsoDate(latestPost.date)
       ? `<p class="whats-new" id="whats-new" data-wn-date="${he.escape(
           latestPost.date
-        )}"><span class="wn-tag">New update</span> ${he.escape(
+        )}"><span class="wn-tag">Update</span> ${he.escape(
           latestPost.description
         )} <a href="${he.escape(
           latestPost.url

@@ -72,7 +72,7 @@ describe("renderDictLandingHtml", () => {
     });
     expect(withPost).toContain('id="landing-welcome"');
     expect(withPost).toContain(
-      '<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">New update</span> New corpus features. <a href="https://updates.morcus.net/2026/10/25/Corpus.html" target="_blank" rel="noopener">Read more →</a></p>'
+      '<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">Update</span> New corpus features. <a href="https://updates.morcus.net/2026/10/25/Corpus.html" target="_blank" rel="noopener">Read more →</a></p>'
     );
 
     const withoutDesc = renderDictLandingHtml(undefined, true, {
