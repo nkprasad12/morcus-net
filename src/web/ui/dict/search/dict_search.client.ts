@@ -181,6 +181,16 @@ export class MorcusDictSearch extends BaseElement<"results" | "words"> {
       this.scope.listen(window, "keydown", this.#handleWindowKeydown);
     }
 
+    const clearBtn = this.scope.$<HTMLButtonElement>(".search-clear-btn");
+    if (clearBtn && this.#inputElement) {
+      // Keep focus in the input on pointer press so tapping clear doesn't
+      // briefly dismiss the mobile keyboard before click refocuses it.
+      this.scope.listen(clearBtn, "mousedown", (e) => {
+        if (isPlainLeftClick(e)) e.preventDefault();
+      });
+      this.scope.listen(clearBtn, "click", this.#handleClear);
+    }
+
     if (this.#resultsElement) {
       bindEntryResultInteractions(this.scope, this.#resultsElement, {
         getWordHref: (word) => this.#wordHref(word),
@@ -478,6 +488,13 @@ export class MorcusDictSearch extends BaseElement<"results" | "words"> {
     this.#autocomplete.clear();
     this.#inputElement.focus();
     this.#inputElement.select();
+  };
+
+  readonly #handleClear = () => {
+    if (!this.#inputElement) return;
+    this.#inputElement.value = "";
+    this.#autocomplete.clear();
+    this.#inputElement.focus();
   };
 
   /**

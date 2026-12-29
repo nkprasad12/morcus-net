@@ -101,6 +101,7 @@ const FIXTURES: Record<string, string> = {
       <form class="search-form" action="/dicts" method="GET">
         <div class="input-wrapper">
           <input type="text" name="q" id="dict-q" class="input" value="habeo" />
+          <button type="button" class="search-clear-btn" data-js-only></button>
           <ul id="dict-suggestions-list" class="suggestions" role="listbox" hidden data-js-only></ul>
         </div>
       </form>

@@ -215,11 +215,24 @@ export function renderDictSearchBar(options: SearchBarOptions): string {
           enterkeyhint="search"
           aria-keyshortcuts="/"
         />
+        <span class="search-icon" aria-hidden="true" data-js-only>
+          ${renderIconSvg("search")}
+        </span>
+        <button
+          type="button"
+          class="search-clear-btn"
+          aria-label="Clear search"
+          title="Clear search"
+          data-js-only
+        >
+          ${renderIconSvg("close")}
+        </button>
         <button
           type="submit"
           class="search-btn"
           aria-label="Search"
           title="Search"
+          data-nojs-only
         >
           ${renderIconSvg("search")}
         </button>
@@ -328,14 +341,14 @@ function renderSettingsDialog(input: SettingsDialogInput): string {
           type="text"
           class="dict-set-name"
           placeholder="Name (optional)"
-          aria-label="Name for the ticked dictionaries"
+          aria-label="Name for the selected dictionaries"
           maxlength="40"
           autocomplete="off"
           enterkeyhint="done"
         />
         <button type="button" class="btn btn-sm btn-secondary dict-set-save">Save these</button>
       </div>
-      <p class="settings-caption dict-save-caption" data-js-only>Save the ticked dictionaries as a set. Click a saved set to switch to it.</p>`
+      <p class="settings-caption dict-save-caption" data-js-only>Save the selected dictionaries as a set. Click a saved set to switch to it.</p>`
     : "";
 
   // `#dict-appearance-link`: reading text is app-wide, so the app-bar

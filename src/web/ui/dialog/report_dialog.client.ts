@@ -151,7 +151,7 @@ class MorcusReportDialog extends BaseElement {
       if (this.#statusEl) {
         this.#statusEl.className = "report-status success";
         this.#statusEl.textContent =
-          "✓ Thank you! Your report has been submitted.";
+          "Thank you! Your report has been submitted.";
       }
 
       this.scope.timeout(() => {

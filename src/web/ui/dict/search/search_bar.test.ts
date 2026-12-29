@@ -202,6 +202,34 @@ describe("renderDictSearchBar", () => {
     expect(search.querySelector('[name="save"]')).toBeNull();
   });
 
+  test("renders inert JS search icon, JS clear button, and No-JS submit button", () => {
+    const { search } = forms(
+      renderDictSearchBar({ query: "odore", action: "/dicts" })
+    );
+    const wrapper = search.querySelector(".input-wrapper")!;
+
+    const icon = wrapper.querySelector<HTMLSpanElement>("span.search-icon")!;
+    expect(icon).not.toBeNull();
+    expect(icon.getAttribute("aria-hidden")).toBe("true");
+    expect(icon.hasAttribute("data-js-only")).toBe(true);
+    expect(icon.querySelector("svg")).not.toBeNull();
+
+    const clearBtn = wrapper.querySelector<HTMLButtonElement>(
+      "button.search-clear-btn"
+    )!;
+    expect(clearBtn).not.toBeNull();
+    expect(clearBtn.getAttribute("type")).toBe("button");
+    expect(clearBtn.getAttribute("aria-label")).toBe("Clear search");
+    expect(clearBtn.hasAttribute("data-js-only")).toBe(true);
+    expect(clearBtn.querySelector("svg")).not.toBeNull();
+
+    const submitBtn =
+      wrapper.querySelector<HTMLButtonElement>("button.search-btn")!;
+    expect(submitBtn).not.toBeNull();
+    expect(submitBtn.getAttribute("type")).toBe("submit");
+    expect(submitBtn.hasAttribute("data-nojs-only")).toBe(true);
+  });
+
   test("renders no guest chip or scoped marker by default", () => {
     const html = renderDictSearchBar({ query: "amo", action: "/dicts" });
     expect(html).not.toContain("guest-chip");

@@ -37,6 +37,7 @@
 
 import type {
   ExperimentalTextCatalogEntry,
+  ExperimentalTextPartialNotice,
   ExperimentalTextSourceRepoMeta,
 } from "@/common/experimental_texts/catalog_types";
 import type {
@@ -496,14 +497,24 @@ function renderTocDrawer(
   });
 }
 
+function renderPartialNoticeBody(
+  partial: ExperimentalTextPartialNotice
+): SafeHtml {
+  const title = partial.libraryTitle?.trim();
+  if (title) {
+    return html`Part of this work is in the library:
+      <a href="${partial.libraryUrl}">${title} →</a>`;
+  }
+  return html`<a href="${partial.libraryUrl}"
+    >Part of this work is in the library →</a
+  >`;
+}
+
 function renderPartialNotice(model: ExperimentalTextViewModel): SafeHtml {
   const partial = model.entry.partialCoverage;
   if (!partial) return html``;
-  const target = partial.libraryTitle
-    ? `Read ${partial.libraryTitle} in the Library`
-    : "Read it in the Library";
   return html`<p class="external-notice" role="note">
-    ${partial.message} <a href="${partial.libraryUrl}">${target}</a>
+    ${raw(renderPartialNoticeBody(partial))}
   </p>`;
 }
 
@@ -643,12 +654,7 @@ export function renderExperimentalTextAboutHtml(
   const partial = entry.partialCoverage;
   const partialHtml = partial
     ? html`<p class="reader-about-attribution">
-        ${partial.message}
-        <a href="${partial.libraryUrl}"
-          >${partial.libraryTitle
-            ? `Read ${partial.libraryTitle} in the Library`
-            : "Read it in the Library"}</a
-        >
+        ${raw(renderPartialNoticeBody(partial))}
       </p>`
     : html``;
   return html`<div class="reader-work-about">

@@ -587,7 +587,7 @@ describe("handleDictPermalinkClick", () => {
       });
       expect(document.querySelector(".section-edit-box")).toBeNull();
       expect(showToast).toHaveBeenCalledWith(
-        "✓ Correction submitted! Thank you."
+        "Correction submitted! Thank you."
       );
     });
   });

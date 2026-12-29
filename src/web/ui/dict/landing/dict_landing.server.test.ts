@@ -72,7 +72,7 @@ describe("renderDictLandingHtml", () => {
     });
     expect(withPost).toContain('id="landing-welcome"');
     expect(withPost).toContain(
-      '<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">New update</span> New corpus features. <a href="https://updates.morcus.net/2026/10/25/Corpus.html" target="_blank" rel="noopener">Read more →</a></p>'
+      '<p class="whats-new" id="whats-new" data-wn-date="2026-10-25"><span class="wn-tag">Update</span> New corpus features. <a href="https://updates.morcus.net/2026/10/25/Corpus.html" target="_blank" rel="noopener">Read more →</a></p>'
     );
 
     const withoutDesc = renderDictLandingHtml(undefined, true, {
@@ -80,5 +80,31 @@ describe("renderDictLandingHtml", () => {
       url: "https://updates.morcus.net/2026/10/25/Corpus.html",
     });
     expect(withoutDesc).not.toContain("whats-new");
+  });
+
+  test("renders simplified markup legend copy matching the sample entry", () => {
+    const html = renderDictLandingHtml();
+    expect(html).toContain('<span class="lsQuote">mare…</span>');
+    expect(html).toContain(
+      '<span class="lsBibl"><span class="lsAuthor">Plaut.</span></span>'
+    );
+    expect(html).toContain('<span class="legend-explain">Headwords</span>');
+    expect(html).toContain(
+      '<span class="legend-explain">Grammar and usage notes</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Latin quotations</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Authors, works, and citations</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Possible abbreviations (hover or tap to expand)</span>'
+    );
+    expect(html).toContain(
+      '<span class="legend-explain">Section markers (click to link or suggest edits)</span>'
+    );
+    expect(html).not.toContain("Red tint:");
+    expect(html).not.toContain("Grey badge:");
   });
 });

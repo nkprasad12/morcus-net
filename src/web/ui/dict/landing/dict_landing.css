@@ -25,7 +25,6 @@
   display: none;
   margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--primary);
   border-radius: var(--radius-md);
   background: var(--primary-light);
   /* Between --text and --text-muted: readable on the tint in both themes. */

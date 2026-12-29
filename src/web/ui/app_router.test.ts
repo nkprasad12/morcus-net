@@ -1025,7 +1025,7 @@ describe("app_router integration", () => {
       expect(res.text).toContain("Gallia est omnis divisa in partes tres");
       expect(res.text).toContain('id="dict-frame"');
       expect(res.text).toContain("/dicts?embedded=1");
-      expect(res.text).toContain("Open Dictionary Search");
+      expect(res.text).toContain("Open dictionary search");
       expect(res.text).toContain("Tap any word to view definitions");
     });
 
@@ -1061,7 +1061,7 @@ describe("app_router integration", () => {
       );
       expect(res.status).toBe(404);
       expect(res.header["content-type"]).toContain("text/html");
-      expect(res.text).toContain("Classical Work Not Found");
+      expect(res.text).toContain("Classical work not found");
       expect(res.text).toContain("unknown_author/nonexistent_work");
       expect(res.text).toContain('href="/library"');
       expect(res.text).toContain("not-found-state");
@@ -1135,7 +1135,7 @@ describe("app_router integration", () => {
 
       const unknown = await request(app).get("/work/unknown_work_id");
       expect(unknown.status).toBe(404);
-      expect(unknown.text).toContain("Classical Work Not Found");
+      expect(unknown.text).toContain("Classical work not found");
     });
 
     test("GET /work/:author/:name/:page with matchText renders the requested page without redirecting", async () => {

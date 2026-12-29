@@ -82,7 +82,7 @@ export function renderAboutPageHtml(options: AboutPageOptions = {}): string {
   return renderPageShell({
     title: "About",
     description:
-      "Free, open-source Latin study tools: multi-lexicon dictionary search, literature reading with click-to-lookup, corpus search, and more.",
+      "Free, open-source Latin tools: dictionaries, a text reader with word lookup, and corpus search.",
     canonicalPath: "/about",
     activePage: "about",
     contentHtml,

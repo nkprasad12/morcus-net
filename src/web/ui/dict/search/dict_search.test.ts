@@ -3075,4 +3075,75 @@ describe("MorcusDictSearch client progressive enhancement", () => {
       expect(readPrepaint()["data-wn-seen"]).toBe("2026-10-25");
     });
   });
+
+  describe("clear search button", () => {
+    function createSearchWithClearButton(): MorcusDictSearch {
+      const el = document.createElement(
+        "morcus-dict-search"
+      ) as MorcusDictSearch;
+      el.innerHTML = `
+        <form class="search-form" action="/dicts" method="GET">
+          <div class="input-wrapper">
+            <input type="text" name="q" id="dict-q" class="input" value="odore" />
+            <span class="search-icon" aria-hidden="true" data-js-only></span>
+            <button type="button" class="search-clear-btn" aria-label="Clear search" data-js-only></button>
+            <button type="submit" class="search-btn" aria-label="Search" data-nojs-only></button>
+            <ul id="dict-suggestions-list" class="suggestions" role="listbox" hidden data-js-only></ul>
+          </div>
+        </form>
+        <output id="dict-results" class="results"><div>Results for odore</div></output>
+      `;
+      document.body.appendChild(el);
+      return el;
+    }
+
+    test("clears input and suggestions, focuses input, and leaves URL, results, and fetch untouched", () => {
+      window.history.replaceState(null, "", "/dicts?q=odore&d=an&o=1");
+      const fetchMock = jest.fn();
+      global.fetch = fetchMock;
+
+      const el = createSearchWithClearButton();
+      const input = el.querySelector<HTMLInputElement>("#dict-q")!;
+      const clearBtn =
+        el.querySelector<HTMLButtonElement>(".search-clear-btn")!;
+      const results = el.querySelector<HTMLElement>("#dict-results")!;
+      const originalResultsHtml = results.innerHTML;
+
+      showSuggestions(el, [{ lang: "La", word: "odor" }]);
+      expect(shownSuggestions(el)).toHaveLength(1);
+      expect(suggestionsList(el).hidden).toBe(false);
+
+      clearBtn.click();
+
+      expect(input.value).toBe("");
+      expect(shownSuggestions(el)).toEqual([]);
+      expect(suggestionsList(el).hidden).toBe(true);
+      expect(document.activeElement).toBe(input);
+      expect(window.location.search).toBe("?q=odore&d=an&o=1");
+      expect(results.innerHTML).toBe(originalResultsHtml);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test("prevents default on primary mousedown only", () => {
+      const el = createSearchWithClearButton();
+      const clearBtn =
+        el.querySelector<HTMLButtonElement>(".search-clear-btn")!;
+
+      const leftEvent = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+      });
+      clearBtn.dispatchEvent(leftEvent);
+      expect(leftEvent.defaultPrevented).toBe(true);
+
+      const rightEvent = new MouseEvent("mousedown", {
+        bubbles: true,
+        cancelable: true,
+        button: 2,
+      });
+      clearBtn.dispatchEvent(rightEvent);
+      expect(rightEvent.defaultPrevented).toBe(false);
+    });
+  });
 });

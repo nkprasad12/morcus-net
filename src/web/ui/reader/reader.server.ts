@@ -312,7 +312,7 @@ function renderReaderTextCard(ctx: ReaderRenderContext): string {
               </nav>
 
               <div class="reader-library-nav">
-                <a href="/library" class="reader-library-link">&larr; Return to Library Catalog</a>
+                <a href="/library" class="reader-library-link">&larr; Return to library catalog</a>
               </div>
             </footer>
 
@@ -582,7 +582,7 @@ export async function renderReaderPageHtml(
     heading: ctx.activePage.title,
   });
   const description =
-    "Read with instant click-to-lookup across multiple lexica.";
+    "Read Latin with click-to-lookup across multiple dictionaries.";
   const canonicalPath = buildReaderPageUrl(ctx.work, ctx.activePage);
 
   const contentHtml = renderReaderContentHtmlFromContext(ctx);

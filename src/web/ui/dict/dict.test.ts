@@ -959,7 +959,7 @@ describe("dict_ssr", () => {
     expect(html).toContain('class="mateo-embed-pane" data-js-only');
     expect(html).toContain('class="action-btn mateo-toggle-btn"');
     expect(html).toContain('title="Toggle embedded page scan"');
-    expect(html).toContain("Page Scan");
+    expect(html).toContain("Page scan");
     expect(html).toContain(
       'data-deferred-src="https://mateo.uni-mannheim.de/camenaref/gesner/gesner1/v1/jpg/s0665.html"'
     );

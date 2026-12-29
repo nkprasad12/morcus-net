@@ -486,7 +486,7 @@ export function parseDictScale(raw: unknown): number | undefined {
 }
 
 const DICT_LANDING_DESCRIPTION =
-  "Search across multiple lexica with full inflection matching, integrated with a Latin reading environment and corpus search tool.";
+  "Search Latin dictionaries with inflected form lookup, alongside a Latin reader and corpus search.";
 
 function resolveIdEntryMeta(
   results?: DictsFusedResponse

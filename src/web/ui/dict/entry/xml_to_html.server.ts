@@ -300,7 +300,7 @@ export function xmlNodeToHtml(
         <details class="mateo-embed-pane" data-js-only>
           <summary class="action-btn mateo-toggle-btn" role="button" title="Toggle embedded page scan">
             <span class="action-btn-icon" aria-hidden="true">&#x1F5C1;</span>
-            <span class="action-btn-text">Page Scan</span>
+            <span class="action-btn-text">Page scan</span>
           </summary>
           <span class="mateo-frame-wrapper">
             <iframe data-deferred-src="${encodedHref}" class="mateo-frame" referrerpolicy="no-referrer" title="Scanned page from mateo.uni-mannheim.de"></iframe>

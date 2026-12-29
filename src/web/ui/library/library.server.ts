@@ -264,7 +264,7 @@ export async function renderLibraryPageHtml(): Promise<string> {
   return renderPageShell({
     title: "Library",
     description:
-      "Read Latin literature with instant click-to-lookup across multiple lexica.",
+      "Read Latin texts with click-to-lookup across multiple dictionaries.",
     canonicalPath: "/library",
     activePage: "library",
     widthSurface: "library",

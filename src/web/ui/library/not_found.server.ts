@@ -5,7 +5,7 @@ import { ssr } from "@/web/ui/core/server/ssr_template.server";
 interface NotFoundOptions {
   /** The work identifier or path that was not found, e.g. "author/work" */
   workSlug?: string;
-  /** Optional custom title; defaults to "Classical Work Not Found" */
+  /** Optional custom title; defaults to "Classical work not found" */
   title?: string;
   /** Optional custom description */
   description?: string;
@@ -17,7 +17,7 @@ interface NotFoundOptions {
 export function renderNotFoundContentHtml(
   options: NotFoundOptions = {}
 ): string {
-  const title = options.title ?? "Classical Work Not Found";
+  const title = options.title ?? "Classical work not found";
   const descHtml = options.description
     ? he.escape(options.description)
     : options.workSlug
@@ -30,7 +30,7 @@ export function renderNotFoundContentHtml(
     <div class="empty-state empty-state-standalone library-empty-state not-found-state">
       <h2 class="empty-state-title library-empty-title">${he.escape(title)}</h2>
       <p class="empty-state-desc library-empty-desc">${descHtml}</p>
-      <a href="/library" class="btn btn-primary">Browse Full Library</a>
+      <a href="/library" class="btn btn-primary">Browse full library</a>
     </div>
   `.trim();
 }
@@ -41,7 +41,7 @@ export function renderNotFoundContentHtml(
 export function renderNotFoundPageHtml(options: NotFoundOptions = {}): string {
   const contentHtml = renderNotFoundContentHtml(options);
   return renderPageShell({
-    title: "Work Not Found",
+    title: "Work not found",
     activePage: "library",
     contentHtml,
   });

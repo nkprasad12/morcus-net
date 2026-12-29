@@ -23,20 +23,12 @@ import {
   type TextsTabSpec,
 } from "@/web/ui/shell/texts_tabs.common";
 
-/** Tooltip hint for each tab's default badge (e.g. `"curated"`). */
-function tabHint(spec: TextsTabSpec): string | undefined {
-  const badge = spec.defaultBadge;
-  return badge ? badge.charAt(0).toUpperCase() + badge.slice(1) : undefined;
-}
-
 function renderTab(spec: TextsTabSpec, isActive: boolean): SafeHtml {
-  const hint = tabHint(spec);
   // Spelled out so `css_audit_conformance.test.ts` can match the classes.
   const linkAttrs = isActive
     ? 'class="texts-tab active" aria-current="page"'
     : 'class="texts-tab"';
-  const titleAttr = hint ? html` title="${hint}"` : "";
-  return html`<a href="${spec.href}" ${raw(linkAttrs)}${raw(titleAttr)}
+  return html`<a href="${spec.href}" ${raw(linkAttrs)}
     ><span class="texts-tab-label">${spec.label}</span></a
   >`;
 }

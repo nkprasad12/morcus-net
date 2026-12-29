@@ -503,6 +503,19 @@ describe("renderExperimentalTextFrameHtml", () => {
     );
     // In the header notice and in About.
     expect(links).toHaveLength(2);
+    expect(links.map((a) => text(a))).toEqual([
+      "De Re Coquinaria →",
+      "De Re Coquinaria →",
+    ]);
+    expect(text(root.querySelector(".external-notice"))).toBe(
+      "Part of this work is in the library: De Re Coquinaria →"
+    );
+    const aboutPartial = Array.from(
+      root.querySelectorAll("#panel-view-about .reader-about-attribution")
+    ).at(-1);
+    expect(text(aboutPartial)).toBe(
+      "Part of this work is in the library: De Re Coquinaria →"
+    );
     // A single page has no pager or contents, just its title and page.
     expect(root.querySelector("#reader-toc-btn")).toBeNull();
     expect(root.querySelector("#reader-toc-drawer")).toBeNull();
@@ -510,6 +523,44 @@ describe("renderExperimentalTextFrameHtml", () => {
       "col. 530"
     );
     expect(root.querySelector(".reader-continuation-actions")).toBeNull();
+  });
+
+  it("falls back when partial-coverage omits libraryTitle", () => {
+    const partial = FIXTURE_LL_PARTIAL_ENTRY.partialCoverage!;
+    const root = fragment(
+      renderExperimentalTextFrameHtml(
+        {
+          entry: {
+            ...FIXTURE_LL_PARTIAL_ENTRY,
+            partialCoverage: {
+              libraryWorkId: partial.libraryWorkId,
+              libraryUrl: partial.libraryUrl,
+              message: partial.message,
+            },
+          },
+          sourceMeta: FIXTURE_LL_SOURCE,
+          doc: { ...DOC, pages: [DOC.pages[1]] },
+          backHref: "/experimentalTexts",
+        },
+        0
+      )
+    );
+    const links = Array.from(
+      root.querySelectorAll<HTMLAnchorElement>(
+        'a[href="/work/apicius/de_re_coquinaria"]'
+      )
+    );
+    expect(links.map((a) => text(a))).toEqual([
+      "Part of this work is in the library →",
+      "Part of this work is in the library →",
+    ]);
+    expect(text(root.querySelector(".external-notice"))).toBe(
+      "Part of this work is in the library →"
+    );
+    const aboutPartial = Array.from(
+      root.querySelectorAll("#panel-view-about .reader-about-attribution")
+    ).at(-1);
+    expect(text(aboutPartial)).toBe("Part of this work is in the library →");
   });
 
   it("About escapes catalog metadata", () => {

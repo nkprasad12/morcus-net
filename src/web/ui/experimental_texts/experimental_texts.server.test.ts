@@ -101,12 +101,51 @@ describe("experimental_texts.server", () => {
     ).toEqual(new Set(["patrologia_latina", "thelatinlibrary"]));
 
     // Partial coverage notice & Library link
-    const apicius = EXPERIMENTAL_TEXTS_TEST_CATALOG.entries.find(
-      (entry) => entry.partialCoverage !== undefined
+    const partialNote = doc.querySelector(".experimental-texts-partial-note")!;
+    expect(partialNote.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Part of this work is in the library: De Re Coquinaria →"
     );
-    expect(html).toContain("experimental-texts-partial-note");
-    expect(html).toContain(apicius?.partialCoverage?.message);
-    expect(html).toContain('href="/work/apicius/de_re_coquinaria"');
+    expect(partialNote.textContent).not.toContain("Curated edition");
+    const partialLink = partialNote.querySelector<HTMLAnchorElement>(
+      ".experimental-texts-partial-link"
+    )!;
+    expect(partialLink.getAttribute("href")).toBe(
+      "/work/apicius/de_re_coquinaria"
+    );
+    expect(partialLink.textContent).toBe("De Re Coquinaria →");
+  });
+
+  it("falls back cleanly when a partial-coverage entry omits libraryTitle", () => {
+    const bundle = {
+      ...EXPERIMENTAL_TEXTS_TEST_CATALOG,
+      entries: EXPERIMENTAL_TEXTS_TEST_CATALOG.entries.map((entry) =>
+        entry.partialCoverage
+          ? {
+              ...entry,
+              partialCoverage: {
+                libraryWorkId: entry.partialCoverage.libraryWorkId,
+                libraryUrl: entry.partialCoverage.libraryUrl,
+                message: entry.partialCoverage.message,
+              },
+            }
+          : entry
+      ),
+    };
+    const doc = new JSDOM(renderExperimentalTextsCatalogContentHtml(bundle))
+      .window.document;
+    const partialNote = doc.querySelector(".experimental-texts-partial-note")!;
+    const partialLink = partialNote.querySelector<HTMLAnchorElement>(
+      ".experimental-texts-partial-link"
+    )!;
+    expect(partialNote.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Part of this work is in the library →"
+    );
+    expect(partialLink.getAttribute("href")).toBe(
+      "/work/apicius/de_re_coquinaria"
+    );
+    expect(partialLink.textContent).toBe(
+      "Part of this work is in the library →"
+    );
   });
 
   it("renders client-side filter controls with no GET form, and an honest No-JS note", () => {
@@ -328,7 +367,7 @@ describe("createExperimentalTextsRoutes", () => {
     expect(res.status).toBe(404);
     const doc = new JSDOM(res.text).window.document;
     const state = doc.querySelector(".not-found-state")!;
-    expect(state.querySelector("h2")?.textContent).toBe("Text Not Found");
+    expect(state.querySelector("h2")?.textContent).toBe("Text not found");
     expect(state.querySelector("em")?.textContent).toBe("pl/does_not_exist<b>");
     expect(state.textContent).toContain("Experimental Texts");
     expect(state.textContent).not.toContain("library catalog");

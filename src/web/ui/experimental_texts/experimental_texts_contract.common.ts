@@ -128,19 +128,19 @@ export function renderExperimentalTextReaderHostHtml(
       <div class="external-local-actions">
         <button
           type="button"
-          class="btn-secondary"
+          class="btn btn-secondary"
           data-role="${EXPERIMENTAL_TEXT_READER_ROLES.retry}">
           Retry
         </button>
-        <a class="btn-secondary" href="${backHref}"
+        <a class="btn btn-secondary" href="${backHref}"
           >Back to Experimental Texts</a
         >
         <a
-          class="btn-secondary"
+          class="btn btn-secondary"
           href="${entry.sourceUrl}"
           target="_blank"
           rel="noopener noreferrer"
-          >View upstream source</a
+          >View source</a
         >
       </div>
     </div>
@@ -153,13 +153,13 @@ export function renderExperimentalTextReaderHostHtml(
       </p>
       <div class="external-local-actions">
         <a
-          class="btn-secondary"
+          class="btn btn-secondary"
           href="${entry.sourceUrl}"
           target="_blank"
           rel="noopener noreferrer"
-          >View upstream source</a
+          >View source</a
         >
-        <a class="btn-secondary" href="${backHref}"
+        <a class="btn btn-secondary" href="${backHref}"
           >Back to Experimental Texts</a
         >
       </div>

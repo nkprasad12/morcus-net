@@ -249,6 +249,6 @@ export function renderTocDrawer(options: ReaderTocDrawerOptions): string {
     // `renderTocItemsHtml`.
     itemsHtml: html`${raw(tocItemsHtml)}`,
     jumpMiss,
-    footer: { href: "/library", label: "Return to Library Catalog" },
+    footer: { href: "/library", label: "Return to library catalog" },
   });
 }

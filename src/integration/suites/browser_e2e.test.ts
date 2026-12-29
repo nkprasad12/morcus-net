@@ -749,7 +749,7 @@ test.describe("UI V2 dictionary", () => {
 
     const status = dialog.locator(".report-status");
     await expect(status).toHaveText(
-      /✓ Thank you! Your report has been submitted./
+      /Thank you! Your report has been submitted./
     );
 
     // Dialog closes automatically after confirmation timeout
