@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+author_email="$(git var GIT_AUTHOR_IDENT | sed -n 's/.*<\([^>]*\)>.*/\1/p')"
+committer_email="$(git var GIT_COMMITTER_IDENT | sed -n 's/.*<\([^>]*\)>.*/\1/p')"
+
+if [ "$author_email" = "noreply@github.com" ] || [ "$committer_email" = "noreply@github.com" ]; then
+  echo "ERROR: Refusing to commit with email 'noreply@github.com' (GitHub maps it to 'GitHub Web Flow')." >&2
+  echo "Set your real git identity (e.g. run 'gh auth status' or 'git config --global user.email ...') and retry." >&2
+  exit 1
+fi
