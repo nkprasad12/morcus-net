@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7-labs
 # The Node base is pinned by digest (here and in the stages below), so Node
 # upgrades are deliberate and all stages share base layers. Update them together.
-FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS deps
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS deps
 # `python3` is only for node-gyp: `npm ci` (npm 11) runs better-sqlite3's
 # implicit `node-gyp rebuild` despite its `"gypfile": false`. With the package's
 # prebuilt binary present, that rebuild compiles nothing, but node-gyp needs
@@ -55,7 +55,7 @@ ARG BUILD_CONCURRENCY=
 ENV BUILD_CONCURRENCY=$BUILD_CONCURRENCY
 RUN npm run build:app
 
-FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS layers
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS layers
 WORKDIR /morcus
 COPY --from=builder /morcus/public public
 COPY --from=builder /morcus/build build
@@ -76,7 +76,7 @@ RUN chown -R node:node /morcus /layers/*/morcus
 # so that a layer's bytes depend only on the file contents.
 RUN find /layers/ -exec touch -h -amt 200001010000.00 {} +
 
-FROM node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+FROM node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 # Each data directory gets its own layer. With `--link`, a layer doesn't depend
 # on the layers below it, and with normalised mtimes it's byte-identical (so
 # reused by the registry and on `docker pull`) whenever its contents are.
